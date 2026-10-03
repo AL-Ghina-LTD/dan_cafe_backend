@@ -1,0 +1,140 @@
+---
+description: Dan Cafe backend — MVC, Prisma, Docker, OpenAPI, and project conventions
+alwaysApply: true
+---
+
+# Dan Cafe Backend Standards
+
+## Stack (aligned with product architecture)
+
+- **Runtime:** Node.js + TypeScript + Express
+- **Data:** PostgreSQL + Prisma (schema, migrations, type-safe access)
+- **Real-time (planned):** Socket.IO for order/ops events
+- **Cache / jobs (planned):** Redis + queue workers (OTP, sessions, rate limits, background jobs)
+- **Deploy:** Docker + `docker-compose.yml`; keep `Dockerfile` and env vars in sync with `.env`
+- **API contract:** OpenAPI 3 — single source of truth at **`swagger.json`** (project root) for Flutter codegen
+
+When adding planned pieces, create folders/files in the hierarchy below and **update this rule’s “Folder hierarchy” section** in the same PR/task.
+
+---
+
+## MVC responsibilities
+
+| Layer | Location | Do | Don’t |
+|-------|----------|-----|--------|
+| **Routes** | `src/routes/*.route.ts` | Mount paths, HTTP verbs, middleware chain | Business logic, direct Prisma calls |
+| **Controllers** | `src/controller/{client\|branch\|admin}/` | Parse input, call services, map status + JSON | Fat SQL/Prisma-heavy logic when a service exists |
+| **Model / data** | `prisma/schema.prisma` + `src/services/` | Schema, migrations, reusable business rules | HTTP or `req`/`res` in services |
+| **Config** | `src/config/` | DB, env-backed singletons | Feature logic |
+| **Middleware** | `src/middleware/` | Auth, validation, rate limits | Controllers duplicating the same checks |
+| **Types** | `src/types/` | Express augmentation, shared TS types | Duplicating OpenAPI schemas (derive from `swagger.json` mentally; keep both in sync) |
+
+**Audience split:** `controller/client/` = customer mobile app; add `controller/branch/` and `controller/admin/` when those portals land.
+
+---
+
+## Folder hierarchy (keep updated)
+
+```
+dan_cafe_backend/
+├── prisma/
+│   └── schema.prisma
+├── src/
+│   ├── index.ts              # bootstrap: dotenv, listen
+│   ├── server.ts             # Express app, global middleware, route mounts
+│   ├── config/
+│   │   └── db.ts             # Prisma client
+│   ├── routes/
+│   │   ├── index.ts          # export all route modules
+│   │   └── *.route.ts
+│   ├── controller/
+│   │   └── client/           # (+ branch/, admin/ when needed)
+│   ├── middleware/           # auth, validate, error handler
+│   ├── services/             # business logic used by controllers
+│   ├── validators/           # request schemas (optional; align with swagger)
+│   ├── utils/
+│   └── types/
+├── swagger.json              # OpenAPI 3 — required for every public API change
+├── docker-compose.yml
+├── Dockerfile
+└── .env                      # never commit secrets
+```
+
+After any new top-level folder or naming change, **edit this section** so the rule stays the map of the repo.
+
+---
+
+## Comment style (required when commenting)
+
+Use this block only where a comment adds real value (sections, non-obvious flow):
+
+```typescript
+// ===============================
+// Short message here
+// ===============================
+```
+
+Do not use other banner/section comment styles in this project.
+
+---
+
+## Prisma & Docker
+
+- Schema changes: edit `prisma/schema.prisma` → `npx prisma migrate dev` (name migrations clearly) → `prisma generate`.
+- Use `select` / omit sensitive fields (e.g. `password`) in API responses.
+- Local DB: `docker compose up` (Postgres on mapped port; API service uses `DATABASE_URL` to `db` host inside compose).
+- Keep `postinstall`: `prisma generate` in `package.json`.
+
+---
+
+## `swagger.json` (critical for Flutter)
+
+Treat **`swagger.json` like production code.** Mobile uses it to generate the client `generated/` folder — incomplete specs break the app.
+
+**On every new/changed/deleted route:**
+
+1. Update `swagger.json` in the **same change** as route + controller (never “later”).
+2. Use **OpenAPI 3.0.x**, `info`, `servers`, `tags`, `paths`, and **`components.schemas`** for all bodies and response objects.
+3. Each operation must include:
+   - `operationId` (stable, unique, camelCase)
+   - `summary` / `description` when behavior isn’t obvious
+   - `tags`
+   - Full `requestBody` with `$ref` to a schema (no anonymous half-defined objects)
+   - All `responses` used (`200`, `201`, `400`, `401`, `404`, `500`, …) each with `content.application/json.schema` `$ref` or inline **complete** properties
+   - `parameters` for path/query/header with `required`, `schema.type`, and `example` where helpful
+4. Reuse schemas via `$ref` (`UserPublic`, `ErrorMessage`, `LoginRequest`, …). No duplicate conflicting definitions.
+5. Document **every** field: `type`, `format` (`uuid`, `date-time`, `email`), `nullable` if applicable, `required` arrays on objects.
+6. Auth: define `components.securitySchemes` (e.g. `bearerAuth`) and set `security` on protected operations; document unauthorized responses.
+7. Prefer consistent error shape, e.g. `{ "message": string }`, as a shared schema.
+8. Validate mentally: a codegen tool must be able to produce Dart models without `dynamic` gaps.
+
+Optional later: serve UI at `/api-docs` — spec file remains **`swagger.json` at repo root**.
+
+---
+
+## API & HTTP conventions
+
+- Base path pattern: `/api/{domain}/...` (e.g. `/api/user`).
+- JSON only unless documented otherwise.
+- Controllers: early `return` after `res.status(...).json(...)`; use appropriate status codes.
+- Env secrets (`JWT_SECRET`, DB URLs) only via `process.env`, never hardcoded.
+- Standardize success/error payloads to match `swagger.json`.
+
+---
+
+## Professional defaults (apply as features grow)
+
+- **Central error middleware** in `src/middleware/` — map thrown errors to HTTP + log server-side details.
+- **Validation** at the edge (middleware or controller) matching swagger constraints.
+- **No secrets in logs**; hash passwords with bcrypt (already used for users).
+- **Idempotent migrations**; never edit applied migration SQL casually.
+- **Socket.IO** and **Redis** in dedicated modules (e.g. `src/realtime/`, `src/jobs/`) when implemented — document in folder hierarchy here.
+
+---
+
+## Agent behavior on this project
+
+1. **Follow MVC and folder layout** above; add missing folders when introducing a layer (e.g. first middleware → create `src/middleware/`).
+2. **Update this rule file** when structure, swagger location, or stack choices change, or when a repeated gap appears (add a short bullet under the right section).
+3. **After implementing features**, give a **short, beginner-friendly explanation** (what was added, which folder, why it fits MVC, what to run/test).
+4. Prefer minimal, focused diffs; match existing naming (`*.route.ts`, `controller/client/*`).
