@@ -6,10 +6,22 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
+    "predev": "npm run prisma:generate",
     "dev": "nodemon --watch src --ext ts --exec ts-node src/index.ts",
     "dev:db": "docker compose up -d db",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "postinstall": "prisma generate"
+    "pretest": "npm run prisma:generate",
+    "test": "node --require ts-node/register --test 'src/**/*.test.ts'",
+    "postinstall": "npm run prisma:generate",
+    "prisma:generate": "npm run prisma:generate:organization && npm run prisma:generate:platform",
+    "prisma:generate:organization": "prisma generate --config prisma/organization/prisma.config.ts",
+    "prisma:generate:platform": "prisma generate --config prisma/platform/prisma.config.ts",
+    "prisma:migrate:organization": "prisma migrate dev --config prisma/organization/prisma.config.ts",
+    "prisma:migrate:platform": "prisma migrate dev --config prisma/platform/prisma.config.ts",
+    "prisma:deploy:organization": "prisma migrate deploy --config prisma/organization/prisma.config.ts",
+    "prisma:deploy:platform": "prisma migrate deploy --config prisma/platform/prisma.config.ts",
+    "prisma:validate": "prisma validate --config prisma/organization/prisma.config.ts && prisma validate --config prisma/platform/prisma.config.ts",
+    "prisma:seed:platform": "ts-node prisma/platform/seed.ts",
+    "prisma:seed:organization": "ts-node prisma/organization/seed.ts"
   },
   "keywords": [],
   "author": "",
@@ -18,11 +30,13 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
-    "pg": "^8.16.3",
-    "bcryptjs": "^3.0.2",
+    "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
-    "jsonwebtoken": "^9.0.2"
+    "jsonwebtoken": "^9.0.2",
+    "libphonenumber-js": "^1.13.14",
+    "pg": "^8.16.3",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -30,6 +44,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.3.0",
     "@types/pg": "^8.15.5",
+    "@types/swagger-ui-express": "^4.1.8",
     "nodemon": "^3.1.14",
     "prisma": "^7.10.0",
     "ts-node": "^10.9.2",

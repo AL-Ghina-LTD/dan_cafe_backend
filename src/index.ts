@@ -1,17 +1,23 @@
 import 'dotenv/config';
 import './types/express';
 import app from './server';
-import { prisma } from './config/db';
+import { platformPrisma } from './config/platformDb';
+import { registerGracefulShutdown } from './shutdown';
 
 const PORT = Number(process.env.PORT) || 3000;
 
-prisma.$connect().then(() => {
-  console.log('Connected to database');
-}).catch((error) => {
-  console.error('Error connecting to database:', error);
-});
+platformPrisma
+  .$connect()
+  .then(() => {
+    console.log('Connected to platform database');
+  })
+  .catch((error) => {
+    console.error('Error connecting to database:', error);
+  });
 
 const server = app.listen(PORT, '0.0.0.0');
+
+registerGracefulShutdown(server);
 
 server.on('listening', () => {
   console.log(`Dan Cafe API listening on port ${PORT}`);

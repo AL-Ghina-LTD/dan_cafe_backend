@@ -1,0 +1,108 @@
+import { formatMoneyValue } from '../money';
+
+export type CustomerMenuBranch = {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+};
+
+export type CustomerMenuProduct = {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  descriptionEn: string | null;
+  descriptionAr: string | null;
+  imageUrl: string | null;
+  price: string;
+  isAvailable: boolean;
+};
+
+export type CustomerMenuCategory = {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  products: CustomerMenuProduct[];
+};
+
+export type CustomerBranchMenu = {
+  branch: CustomerMenuBranch;
+  categories: CustomerMenuCategory[];
+};
+
+type MenuProductRow = {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  descriptionEn: string | null;
+  descriptionAr: string | null;
+  imageUrl: string | null;
+  price: { toFixed(n: number): string };
+  sortOrder: number;
+  createdAt: Date;
+  category: {
+    id: string;
+    code: string;
+    nameEn: string;
+    nameAr: string;
+    sortOrder: number;
+    createdAt: Date;
+  };
+  isAvailable: boolean;
+};
+
+export function buildCustomerBranchMenu(
+  branch: CustomerMenuBranch,
+  rows: MenuProductRow[],
+): CustomerBranchMenu {
+  const categoryMap = new Map<string, CustomerMenuCategory>();
+
+  for (const row of rows) {
+    let category = categoryMap.get(row.category.id);
+    if (!category) {
+      category = {
+        id: row.category.id,
+        code: row.category.code,
+        nameEn: row.category.nameEn,
+        nameAr: row.category.nameAr,
+        products: [],
+      };
+      categoryMap.set(row.category.id, category);
+    }
+    category.products.push({
+      id: row.id,
+      code: row.code,
+      nameEn: row.nameEn,
+      nameAr: row.nameAr,
+      descriptionEn: row.descriptionEn,
+      descriptionAr: row.descriptionAr,
+      imageUrl: row.imageUrl,
+      price: formatMoneyValue(row.price),
+      isAvailable: row.isAvailable,
+    });
+  }
+
+  const categories = [...categoryMap.values()]
+    .filter((category) => category.products.length > 0)
+    .sort((a, b) => {
+      const sortA = rows.find((r) => r.category.id === a.id)?.category.sortOrder ?? 0;
+      const sortB = rows.find((r) => r.category.id === b.id)?.category.sortOrder ?? 0;
+      if (sortA !== sortB) return sortA - sortB;
+      return a.nameEn.localeCompare(b.nameEn);
+    });
+
+  for (const category of categories) {
+    category.products.sort((a, b) => {
+      const rowA = rows.find((r) => r.id === a.id);
+      const rowB = rows.find((r) => r.id === b.id);
+      const sortDiff = (rowA?.sortOrder ?? 0) - (rowB?.sortOrder ?? 0);
+      if (sortDiff !== 0) return sortDiff;
+      return a.nameEn.localeCompare(b.nameEn);
+    });
+  }
+
+  return { branch, categories };
+}

@@ -1,0 +1,116 @@
+// Platform database schema (tenancy control plane ù no org business data)
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/@prisma/client-platform"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrganizationDomainPurpose {
+  API
+  ADMIN
+  BRANCH
+}
+
+enum OrganizationDomainStatus {
+  ACTIVE
+  DISABLED
+}
+
+model Organization {
+  id                  String    @id @default(uuid()) @db.Uuid
+  slug                String    @unique @db.VarChar(64)
+  legalName           String    @map("legal_name") @db.VarChar(255)
+  displayName         String    @map("display_name") @db.VarChar(255)
+  defaultLocale       String    @map("default_locale") @db.VarChar(10)
+  defaultTimezone     String    @map("default_timezone") @db.VarChar(64)
+  defaultCurrencyCode String    @map("default_currency_code") @db.Char(3)
+  status              String    @db.VarChar(32)
+  contactEmail        String?   @map("contact_email") @db.VarChar(255)
+  logoUrl             String?   @map("logo_url")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  databaseConfig OrganizationDatabaseConfig?
+  features       OrganizationFeature[]
+  domains        OrganizationDomain[]
+
+  @@map("organizations")
+}
+
+model OrganizationDomain {
+  id             String                     @id @default(uuid()) @db.Uuid
+  organizationId String                     @map("organization_id") @db.Uuid
+  hostname       String                     @unique @db.VarChar(255)
+  isPrimary      Boolean                    @default(false) @map("is_primary")
+  purpose        OrganizationDomainPurpose
+  status         OrganizationDomainStatus   @default(DISABLED)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([hostname, status])
+  @@map("organization_domains")
+}
+
+model OrganizationFeature {
+  id                        String    @id @default(uuid()) @db.Uuid
+  organizationId            String    @map("organization_id") @db.Uuid
+  featureKey                String    @map("feature_key") @db.VarChar(64)
+  isEnabled                 Boolean   @default(false) @map("is_enabled")
+  configJson                Json?     @map("config_json") @db.JsonB
+  enabledAt                 DateTime? @map("enabled_at") @db.Timestamptz(3)
+  enabledByPlatformAdminId    String?   @map("enabled_by_platform_admin_id") @db.Uuid
+  createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization         Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  enabledByPlatformAdmin PlatformAdmin? @relation(fields: [enabledByPlatformAdminId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, featureKey])
+  @@index([organizationId, isEnabled])
+  @@map("organization_features")
+}
+
+model OrganizationDatabaseConfig {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @unique @map("organization_id") @db.Uuid
+  databaseName       String   @map("database_name") @db.VarChar(128)
+  host               String   @db.VarChar(255)
+  port               Int      @default(5432)
+  username           String   @db.VarChar(128)
+  passwordSecretRef  String   @map("password_secret_ref") @db.VarChar(255)
+  sslMode            String   @map("ssl_mode") @db.VarChar(32)
+  schemaVersion      String?  @map("schema_version") @db.VarChar(64)
+  poolMaxConnections Int?     @map("pool_max_connections")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([databaseName])
+  @@map("organization_database_configs")
+}
+
+model PlatformAdmin {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique @db.VarChar(255)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  fullName     String    @map("full_name") @db.VarChar(255)
+  status       String    @db.VarChar(32)
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  enabledFeatures OrganizationFeature[]
+
+  @@index([status])
+  @@map("platform_admins")
+}

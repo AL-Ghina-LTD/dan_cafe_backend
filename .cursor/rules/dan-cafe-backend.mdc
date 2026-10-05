@@ -1,140 +1,460 @@
 ---
-description: Dan Cafe backend — MVC, Prisma, Docker, OpenAPI, and project conventions
+description: Dan Cafe backend — multi-tenant architecture, auth, branches, menu, Prisma, tests, Swagger, docs; keep BACKEND PROJECT STRUCTURE tree in sync on every layout change
 alwaysApply: true
 ---
 
-# Dan Cafe Backend Standards
+# Dan Cafe Backend — Authoritative Cursor Rule
 
-## Stack (aligned with product architecture)
+Follow this file for all backend work. Inspect existing modules before adding new patterns.
 
-- **Runtime:** Node.js + TypeScript + Express
-- **Data:** PostgreSQL + Prisma (schema, migrations, type-safe access)
-- **Real-time (planned):** Socket.IO for order/ops events
-- **Cache / jobs (planned):** Redis + queue workers (OTP, sessions, rate limits, background jobs)
-- **Deploy:** Docker + `docker-compose.yml`; keep `Dockerfile` and env vars in sync with `.env`
-- **API contract:** OpenAPI 3 — single source of truth at **`swagger.json`** (project root) for Flutter codegen
-
-When adding planned pieces, create folders/files in the hierarchy below and **update this rule’s “Folder hierarchy” section** in the same PR/task.
+The **BACKEND PROJECT STRUCTURE** tree below is a living inventory — **keep it in sync** whenever the repo layout changes (see that section and **Rule enforcement**).
 
 ---
 
-## MVC responsibilities
+## A. Tech stack
 
-| Layer | Location | Do | Don’t |
-|-------|----------|-----|--------|
-| **Routes** | `src/routes/*.route.ts` | Mount paths, HTTP verbs, middleware chain | Business logic, direct Prisma calls |
-| **Controllers** | `src/controller/{client\|branch\|admin}/` | Parse input, call services, map status + JSON | Fat SQL/Prisma-heavy logic when a service exists |
-| **Model / data** | `prisma/schema.prisma` + `src/services/` | Schema, migrations, reusable business rules | HTTP or `req`/`res` in services |
-| **Config** | `src/config/` | DB, env-backed singletons | Feature logic |
-| **Middleware** | `src/middleware/` | Auth, validation, rate limits | Controllers duplicating the same checks |
-| **Types** | `src/types/` | Express augmentation, shared TS types | Duplicating OpenAPI schemas (derive from `swagger.json` mentally; keep both in sync) |
-
-**Audience split:** `controller/client/` = customer mobile app; add `controller/branch/` and `controller/admin/` when those portals land.
+- **Runtime:** Node.js, TypeScript, Express 5
+- **Data:** PostgreSQL, **dual Prisma** (platform + organization per tenant)
+- **Auth:** Organization JWT (15m), refresh rotation, bcrypt staff passwords, OTP (customer)
+- **API contract:** OpenAPI 3 — **`swagger.json`** at repo root (Flutter codegen)
+- **Docs:** `docs/TECHNICAL_DOCUMENTATION.md` — **required** on every schema/API/security change
+- **Planned (not required in every task):** Redis/queues, Socket.IO — add under dedicated folders when implemented
 
 ---
 
-## Folder hierarchy (keep updated)
+## B. Multi-tenancy
+
+- **Platform DB:** organizations, domains, platform super-admin (separate from org staff)
+- **Organization DB:** one database per organization (Dan Cafe is first tenant DB)
+- **Production tenant resolution:** API **hostname** → organization
+- **Local dev:** `X-Organization-Slug` (e.g. `dan-cafe`) when configured
+- **Always use:** `req.tenant.organizationPrisma` for business data
+- **Never** trust `organizationId` from request body for DB routing
+- **No** cross-tenant queries or default org fallback
+
+---
+
+## C. Authentication
+
+| Surface | Method |
+|---------|--------|
+| Customer mobile | Phone + OTP → org access JWT + refresh |
+| Staff / org admin (React portal) | Email + password → same org JWT + refresh (`auth_method` PASSWORD) |
+| Platform super admin | Separate platform auth (not org routes) |
+
+- Refresh: opaque token, hash-only storage, family rotation, reuse → revoke family
+- **No** public staff/admin registration
+- Generic invalid-credentials responses; no password/OTP in logs
+
+---
+
+## D. Authorization (organization)
+
+| Role | Scope |
+|------|--------|
+| **ADMIN** | Organization-wide |
+| **MANAGER** | Assigned branches only (`staff_branch_assignments`) |
+| **EMPLOYEE** | Operational; no master-menu or branch-management write |
+| **CUSTOMER** | Customer APIs only |
+
+- Reuse: `orgAccessJwtMiddleware`, `requireStaffMiddleware`, `requireOrganizationAdminMiddleware`, `requireRoleMiddleware`, `assertBranchAccess`, module-specific asserts
+- Load **current roles/assignments from DB** for `/staff/me` and sensitive checks; JWT roles are not sufficient alone for admin writes
+
+---
+
+## E. Branch architecture
+
+- Tables: `branches`, `branch_opening_hours`
+- Customer: **ACTIVE** branches only (`GET /api/branches`)
+- Admin: `GET/POST/PUT/PATCH` under `/api/admin/branches`
+- **No hard delete** — `INACTIVE` status
+- MANAGER: assigned branches for branch admin; ADMIN: all branches
+
+---
+
+## F. Menu architecture
+
+- **Master catalog (organization-wide):** `categories`, `products` — **no `branchId` on products**
+- **Money:** `Decimal(10,2)` in DB; API serializes price as **string** (e.g. `"18.00"`)
+- **Images:** `imageUrl` reference only in MENU-1/2 (no upload service yet)
+- **Branch offering:** `branch_products` unique `(branch_id, product_id)`
+  - **No row** → not offered at branch
+  - **Row + `is_available=true`** → offered and customer-visible (if master active)
+  - **Row + `is_available=false`** → offered but hidden from customer menu (temporary)
+  - **Master** `is_active` on product/category overrides customer visibility; do not auto-delete `branch_products` when master deactivated
+- **No hard delete** for categories/products — `isActive` patch only
+- **Pricing V1:** master product price only (no branch-specific price yet)
+- **MENU-2 customer:** `GET /api/branches/:branchId/menu` (tenant, no auth)
+
+---
+
+## G. API structure (actual pattern)
+
+| Layer | Location | Responsibility |
+|-------|----------|----------------|
+| **Bootstrap** | `src/index.ts`, `src/server.ts` | App, middleware order, route mounts |
+| **Routes** | `src/routes/*.route.ts` | Paths, JWT/staff middleware chains |
+| **Controllers** | `src/**/**.controller.ts` | Thin: tenant check, parse, JSON status |
+| **Services** | `src/**/**.service.ts` | Business logic, Prisma via injected client |
+| **DTO / input** | `*Dto.ts`, `*Input.ts`, `errors.ts` | Validation, public shapes |
+| **Auth** | `src/auth/` | Customer OTP, staff login, JWT, refresh, roles |
+| **Tenant** | `src/tenant/` | Resolution, org Prisma registry |
+| **Branches** | `src/branches/` | Customer + admin branch modules |
+| **Menu** | `src/menu/` | Categories, products, branch_products, customer menu |
+| **Platform** | `src/config/platformDb.ts` | Platform Prisma (tenancy plane) |
+| **Swagger UI** | `src/swagger/swaggerUi.ts` | Serves `swagger.json` |
+| **Types** | `src/types/express.ts` | `tenant`, `orgAccessAuth`, `staffAuth` |
+
+**Legacy note:** Older rule mentioned `src/controller/client/` and single `prisma/schema.prisma` — **not current**. Do not move working files to match legacy layout without an explicit refactor task.
+
+**Errors:** Domain errors (`AuthError`, `BranchError`, `MenuError`, `TenantError`) with `code`, `statusCode`, `message` — map in controllers; no raw Prisma errors to clients.
+
+---
+
+## H. Database / Prisma
+
+```
+prisma/
+├── platform/
+│   ├── schema.prisma
+│   ├── migrations/
+│   └── seed.ts
+└── organization/
+    ├── schema.prisma
+    ├── migrations/
+    ├── seed.ts
+    └── seedBootstrapAdmin.ts
+```
+
+- Scripts: `npm run prisma:migrate:organization`, `prisma:deploy:organization`, `prisma:validate`, `prisma:generate`
+- **Never** reset production/dev DB casually
+- **Never** edit applied historical migration SQL
+- Forward-only migrations; document deploy issues in TECHNICAL_DOCUMENTATION §14 if needed
+- Constraints: unique codes, FKs, `branch_products(branch_id, product_id)`, etc.
+
+---
+
+## I. Testing
+
+- Run: `npm test` (Node test runner, `src/**/*.test.ts`)
+- **Every module:** service tests with mocked `organizationPrisma`; authz and tenant behavior where relevant
+- **Do not break** existing AUTH, BRANCH, MENU tests when extending
+- `pretest` runs `prisma:generate`
+
+---
+
+## J. Documentation definition of done
+
+Not complete until **`docs/TECHNICAL_DOCUMENTATION.md`** is updated (version, change log, module section): schema, APIs, permissions, migrations, tests, Swagger version.
+
+If the work changed repo layout, also update **BACKEND PROJECT STRUCTURE** in this rule file (see mandatory maintenance table there).
+
+---
+
+## K. Security
+
+- No plaintext passwords or OTP in DB/logs
+- No secrets in source; use `.env` / `.env.example`
+- Validate all external input at service/input layer
+- No sensitive fields in customer responses
+- Payment card data: never store raw CVV (future payments module)
+
+---
+
+## BACKEND PROJECT STRUCTURE
+
+Authoritative inventory of the repo (excluding generated `node_modules/` and `dist/`). Folders marked **(empty)** exist for future layout; **keep empty folders listed** until removed from the repo.
+
+### Structure tree — mandatory maintenance
+
+**Required:** Update the tree in **this file** in the **same PR/commit** as any layout change. Do not leave the rule file out of date.
+
+Update when any of the following happens anywhere under `dan_cafe_backend/` (except ignored generated output):
+
+| Change | Action in this tree |
+|--------|---------------------|
+| New file or folder | Add the path (and brief comment if role is non-obvious) |
+| Deleted file or folder | Remove the path |
+| Rename or move | Reflect new path; remove old path |
+| New Prisma migration folder | Add under `prisma/platform/migrations/` or `prisma/organization/migrations/` |
+| New top-level or `src/` module | Add folder + files; extend **Future modules** if applicable |
+| Empty reserved folder created or removed | Mark **(empty)** or delete the line |
+| New route, config, or doc at repo root | Add under the correct branch of the tree |
+
+If you are unsure whether something belongs in the tree, **include it** (agent skills, `.cursor/rules`, Docker, `docs/`, `prisma/`, all of `src/`).
+
+Generated-only paths (`node_modules/`, `dist/`) stay as single summary lines — do not enumerate their contents.
 
 ```
 dan_cafe_backend/
-├── prisma/
-│   └── schema.prisma
-├── src/
-│   ├── index.ts              # bootstrap: dotenv, listen
-│   ├── server.ts             # Express app, global middleware, route mounts
-│   ├── config/
-│   │   └── db.ts             # Prisma client
-│   ├── routes/
-│   │   ├── index.ts          # export all route modules
-│   │   └── *.route.ts
-│   ├── controller/
-│   │   └── client/           # (+ branch/, admin/ when needed)
-│   ├── middleware/           # auth, validate, error handler
-│   ├── services/             # business logic used by controllers
-│   ├── validators/           # request schemas (optional; align with swagger)
-│   ├── utils/
-│   └── types/
-├── swagger.json              # OpenAPI 3 — required for every public API change
-├── docker-compose.yml
+├── .agents/
+│   └── skills/
+│       ├── prisma-composer-core-concepts/
+│       │   └── SKILL.md
+│       └── prisma-platform-core-concepts/
+│           └── SKILL.md
+├── .claude/
+│   └── skills/
+│       ├── prisma-composer-core-concepts/
+│       │   └── SKILL.md
+│       └── prisma-platform-core-concepts/
+│           └── SKILL.md
+├── .cursor/
+│   ├── rules/
+│   │   └── dan-cafe-backend.mdc          # this file
+│   └── skills/
+│       ├── prisma-composer-core-concepts/
+│       │   └── SKILL.md
+│       └── prisma-platform-core-concepts/
+│           └── SKILL.md
+├── .devin/
+│   └── skills/
+│       ├── prisma-composer-core-concepts/
+│       │   └── SKILL.md
+│       └── prisma-platform-core-concepts/
+│           └── SKILL.md
+├── .dockerignore
+├── .env                                  # local secrets (gitignored; do not commit)
+├── .env.example
+├── .gitignore
 ├── Dockerfile
-└── .env                      # never commit secrets
+├── docker-compose.yml
+├── docs/
+│   └── TECHNICAL_DOCUMENTATION.md
+├── package.json
+├── package-lock.json
+├── prisma.config.ts                      # root Prisma config entry
+├── prisma/
+│   ├── organization/                     # per-tenant business schema
+│   │   ├── migrations/
+│   │   │   ├── 20261003200609_init_user/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261004230000_add_organization_auth/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261005014500_drop_legacy_user_table/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261006030000_add_branches/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261006040000_add_staff_branch_assignments/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261006050000_add_menu_categories_products/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261006060000_add_branch_products/
+│   │   │   │   └── migration.sql
+│   │   │   └── migration_lock.toml
+│   │   ├── prisma.config.ts
+│   │   ├── schema.prisma
+│   │   ├── seed.ts
+│   │   └── seedBootstrapAdmin.ts
+│   └── platform/                         # tenancy control plane
+│       ├── migrations/
+│       │   ├── 20261004203000_init_platform/
+│       │   │   └── migration.sql
+│       │   ├── 20261004223000_add_organization_domains/
+│       │   │   └── migration.sql
+│       │   └── migration_lock.toml
+│       ├── prisma.config.ts
+│       ├── schema.prisma
+│       └── seed.ts
+├── src/
+│   ├── index.ts                          # process entry
+│   ├── server.ts                         # Express app, middleware order, route mounts
+│   ├── shutdown.ts                       # graceful shutdown hooks
+│   ├── auth/
+│   │   ├── errors.ts
+│   │   ├── authorization/
+│   │   │   ├── branchAccess.ts
+│   │   │   ├── branchAccess.test.ts
+│   │   │   ├── loadStaffAuthorization.ts
+│   │   │   └── staffAuthorization.middleware.ts
+│   │   ├── customer/
+│   │   │   ├── customerMeUser.ts
+│   │   │   ├── getMe.controller.ts
+│   │   │   ├── getMe.service.ts
+│   │   │   ├── getMe.service.test.ts
+│   │   │   ├── publicUser.ts
+│   │   │   ├── requestOtp.controller.ts
+│   │   │   ├── requestOtp.service.ts
+│   │   │   ├── requestOtp.service.test.ts
+│   │   │   ├── verifyOtp.controller.ts
+│   │   │   ├── verifyOtp.service.ts
+│   │   │   └── verifyOtp.service.test.ts
+│   │   ├── email/
+│   │   │   └── normalizeEmail.ts
+│   │   ├── jwt/
+│   │   │   ├── orgAccessAuth.types.ts
+│   │   │   ├── orgAccessJwt.middleware.ts
+│   │   │   ├── orgAccessJwt.middleware.test.ts
+│   │   │   ├── orgJwt.config.ts
+│   │   │   ├── signOrgAccessToken.ts
+│   │   │   ├── verifyOrgAccessToken.ts
+│   │   │   └── verifyOrgAccessToken.test.ts
+│   │   ├── otp/
+│   │   │   ├── config.ts
+│   │   │   ├── generate.ts
+│   │   │   └── hash.ts
+│   │   ├── password/
+│   │   │   ├── password.config.ts
+│   │   │   └── password.service.ts
+│   │   ├── phone/
+│   │   │   ├── normalizePhone.ts
+│   │   │   └── phoneRegion.ts
+│   │   ├── refresh/
+│   │   │   ├── generateRefreshToken.ts
+│   │   │   ├── parseRefreshToken.ts
+│   │   │   ├── refreshToken.config.ts
+│   │   │   └── refreshTokenRepository.ts
+│   │   ├── roles/
+│   │   │   └── organizationRoleKeys.ts
+│   │   ├── session/
+│   │   │   ├── assertCustomerSessionUser.ts
+│   │   │   ├── assertOrgSessionUserForRefresh.ts
+│   │   │   ├── assertStaffSessionUser.ts
+│   │   │   └── userSessionHelpers.ts
+│   │   ├── sms/
+│   │   │   ├── SmsProvider.ts
+│   │   │   ├── noopSmsProvider.ts
+│   │   │   ├── productionSmsProviderGate.ts
+│   │   │   └── smsProviderFactory.ts
+│   │   ├── staff/
+│   │   │   ├── getStaffMe.controller.ts
+│   │   │   ├── getStaffMe.service.ts
+│   │   │   ├── getStaffMe.service.test.ts
+│   │   │   ├── staffLogin.controller.ts
+│   │   │   ├── staffLogin.service.ts
+│   │   │   ├── staffLogin.service.test.ts
+│   │   │   ├── staffMeUser.ts
+│   │   │   └── staffPublicUser.ts
+│   │   └── token/
+│   │       ├── logout.controller.ts
+│   │       ├── logout.service.ts
+│   │       ├── logout.service.test.ts
+│   │       ├── refreshToken.controller.ts
+│   │       ├── refreshToken.service.ts
+│   │       └── refreshToken.service.test.ts
+│   ├── branches/
+│   │   ├── branchDto.ts
+│   │   ├── branches.controller.ts
+│   │   ├── errors.ts
+│   │   ├── getBranch.service.ts
+│   │   ├── getBranch.service.test.ts
+│   │   ├── listBranches.service.ts
+│   │   ├── listBranches.service.test.ts
+│   │   ├── parseBranchId.ts
+│   │   └── admin/
+│   │       ├── adminBranchAccess.ts
+│   │       ├── adminBranches.controller.ts
+│   │       ├── adminBranches.service.test.ts
+│   │       ├── branchInput.ts
+│   │       ├── createBranch.service.ts
+│   │       ├── listAdminBranches.service.ts
+│   │       ├── openingHoursInput.ts
+│   │       ├── openingHoursInput.test.ts
+│   │       ├── patchBranchStatus.service.ts
+│   │       └── updateBranch.service.ts
+│   ├── config/
+│   │   └── platformDb.ts
+│   ├── controller/                       # legacy MVC placeholders + health
+│   │   ├── health.controller.ts
+│   │   ├── admin/                        # (empty)
+│   │   ├── cafe.branch/                  # (empty)
+│   │   └── client/                       # (empty)
+│   ├── menu/
+│   │   ├── errors.ts
+│   │   ├── menuAccess.ts
+│   │   ├── menu.service.test.ts
+│   │   ├── money.ts
+│   │   ├── parseMenuId.ts
+│   │   ├── sharedInput.ts
+│   │   ├── branchProducts/
+│   │   │   ├── adminBranchProducts.controller.ts
+│   │   │   ├── branchProductAccess.ts
+│   │   │   ├── branchProductDto.ts
+│   │   │   ├── branchProductInput.ts
+│   │   │   ├── branchProducts.service.test.ts
+│   │   │   ├── listBranchProducts.service.ts
+│   │   │   └── upsertBranchProduct.service.ts
+│   │   ├── categories/
+│   │   │   ├── adminCategories.controller.ts
+│   │   │   ├── categoryDto.ts
+│   │   │   ├── categoryInput.ts
+│   │   │   └── categoryServices.ts
+│   │   ├── customer/
+│   │   │   ├── branchMenuDto.ts
+│   │   │   └── getBranchMenu.service.ts
+│   │   └── products/
+│   │       ├── adminProducts.controller.ts
+│   │       ├── productDto.ts
+│   │       ├── productInput.ts
+│   │       └── productServices.ts
+│   ├── middleware/                       # (empty — shared Express middleware)
+│   ├── prisma/                           # (empty — org client helpers if extracted)
+│   ├── routes/
+│   │   ├── index.ts
+│   │   ├── adminBranches.route.ts        # includes admin branch-products routes
+│   │   ├── adminCategories.route.ts
+│   │   ├── adminProducts.route.ts
+│   │   ├── auth.route.ts
+│   │   ├── branches.route.ts
+│   │   └── health.route.ts
+│   ├── schema/                           # (empty — validation schemas if centralized)
+│   ├── swagger/
+│   │   └── swaggerUi.ts
+│   ├── tenant/
+│   │   ├── constants.ts
+│   │   ├── errors.ts
+│   │   ├── hostname.ts
+│   │   ├── hostname.test.ts
+│   │   ├── organizationDatabaseResolver.ts
+│   │   ├── organizationPrismaRegistry.ts
+│   │   ├── organizationPrismaRegistry.test.ts
+│   │   ├── tenantMiddleware.ts
+│   │   ├── tenantMode.ts
+│   │   ├── tenantRegistry.ts
+│   │   ├── tenantResolver.service.ts
+│   │   ├── tenantResolver.service.test.ts
+│   │   └── types.ts
+│   ├── types/
+│   │   └── express.ts
+│   └── utils/                            # (empty — shared helpers)
+├── swagger.json                          # OpenAPI contract (Flutter codegen)
+├── tsconfig.json
+├── dist/                                 # generated by `npm run build` (gitignored)
+└── node_modules/                         # generated by `npm install` (gitignored)
 ```
 
-After any new top-level folder or naming change, **edit this section** so the rule stays the map of the repo.
+**Future modules (add under `src/` when built, update this section):**  
+`orders/`, `payments/`, `loyalty/`, `inventory/`, `realtime/`, `jobs/` — mirror existing `routes` + `services` + `errors` + tests + swagger.
+
+**Naming:** `*.route.ts`, `*.controller.ts`, `*.service.ts`, `*.service.test.ts`, `*Dto.ts`, `*Input.ts`, `errors.ts`.
 
 ---
 
-## Comment style (required when commenting)
+## Rule enforcement (before implementing)
 
-Use this block only where a comment adds real value (sections, non-obvious flow):
+1. Inspect the nearest existing module (e.g. BRANCH-2 for admin CRUD pattern)
+2. Follow folder structure above; extend `src/menu/` or `src/branches/` rather than new top-level patterns
+3. Reuse tenant + auth middleware; do not duplicate JWT verification
+4. Update **`swagger.json`** in the same change as HTTP routes
+5. Add/update **`src/**/*.test.ts`**
+6. Update **`docs/TECHNICAL_DOCUMENTATION.md`**
+7. Update **this rule’s BACKEND PROJECT STRUCTURE** tree whenever any file or folder is added, removed, renamed, or moved (including `prisma/` migrations, `docs/`, routes, and empty `src/` placeholders) — **same change, no exceptions**
+8. Run `npm test`, `npm run prisma:validate`, `npm run build`
+
+---
+
+## Swagger
+
+- Bump `info.version` on API changes
+- Tags align with modules: `CustomerAuth`, `StaffAuth`, `Branches`, `AdminBranches`, `AdminCategories`, `AdminProducts`, `AdminBranchProducts`
+- Bearer auth on protected routes; document errors consistently
+
+---
+
+## Comment style (when comments add value)
 
 ```typescript
 // ===============================
 // Short message here
 // ===============================
 ```
-
-Do not use other banner/section comment styles in this project.
-
----
-
-## Prisma & Docker
-
-- Schema changes: edit `prisma/schema.prisma` → `npx prisma migrate dev` (name migrations clearly) → `prisma generate`.
-- Use `select` / omit sensitive fields (e.g. `password`) in API responses.
-- Local DB: `docker compose up` (Postgres on mapped port; API service uses `DATABASE_URL` to `db` host inside compose).
-- Keep `postinstall`: `prisma generate` in `package.json`.
-
----
-
-## `swagger.json` (critical for Flutter)
-
-Treat **`swagger.json` like production code.** Mobile uses it to generate the client `generated/` folder — incomplete specs break the app.
-
-**On every new/changed/deleted route:**
-
-1. Update `swagger.json` in the **same change** as route + controller (never “later”).
-2. Use **OpenAPI 3.0.x**, `info`, `servers`, `tags`, `paths`, and **`components.schemas`** for all bodies and response objects.
-3. Each operation must include:
-   - `operationId` (stable, unique, camelCase)
-   - `summary` / `description` when behavior isn’t obvious
-   - `tags`
-   - Full `requestBody` with `$ref` to a schema (no anonymous half-defined objects)
-   - All `responses` used (`200`, `201`, `400`, `401`, `404`, `500`, …) each with `content.application/json.schema` `$ref` or inline **complete** properties
-   - `parameters` for path/query/header with `required`, `schema.type`, and `example` where helpful
-4. Reuse schemas via `$ref` (`UserPublic`, `ErrorMessage`, `LoginRequest`, …). No duplicate conflicting definitions.
-5. Document **every** field: `type`, `format` (`uuid`, `date-time`, `email`), `nullable` if applicable, `required` arrays on objects.
-6. Auth: define `components.securitySchemes` (e.g. `bearerAuth`) and set `security` on protected operations; document unauthorized responses.
-7. Prefer consistent error shape, e.g. `{ "message": string }`, as a shared schema.
-8. Validate mentally: a codegen tool must be able to produce Dart models without `dynamic` gaps.
-
-Optional later: serve UI at `/api-docs` — spec file remains **`swagger.json` at repo root**.
-
----
-
-## API & HTTP conventions
-
-- Base path pattern: `/api/{domain}/...` (e.g. `/api/user`).
-- JSON only unless documented otherwise.
-- Controllers: early `return` after `res.status(...).json(...)`; use appropriate status codes.
-- Env secrets (`JWT_SECRET`, DB URLs) only via `process.env`, never hardcoded.
-- Standardize success/error payloads to match `swagger.json`.
-
----
-
-## Professional defaults (apply as features grow)
-
-- **Central error middleware** in `src/middleware/` — map thrown errors to HTTP + log server-side details.
-- **Validation** at the edge (middleware or controller) matching swagger constraints.
-- **No secrets in logs**; hash passwords with bcrypt (already used for users).
-- **Idempotent migrations**; never edit applied migration SQL casually.
-- **Socket.IO** and **Redis** in dedicated modules (e.g. `src/realtime/`, `src/jobs/`) when implemented — document in folder hierarchy here.
-
----
-
-## Agent behavior on this project
-
-1. **Follow MVC and folder layout** above; add missing folders when introducing a layer (e.g. first middleware → create `src/middleware/`).
-2. **Update this rule file** when structure, swagger location, or stack choices change, or when a repeated gap appears (add a short bullet under the right section).
-3. **After implementing features**, give a **short, beginner-friendly explanation** (what was added, which folder, why it fits MVC, what to run/test).
-4. Prefer minimal, focused diffs; match existing naming (`*.route.ts`, `controller/client/*`).
