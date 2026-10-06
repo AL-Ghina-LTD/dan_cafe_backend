@@ -46,6 +46,15 @@ The **BACKEND PROJECT STRUCTURE** tree below is a living inventory — **keep it
 - **No** public staff/admin registration
 - Generic invalid-credentials responses; no password/OTP in logs
 
+**Staff provisioning (STAFF-1):**
+
+- **`POST /api/admin/staff`** creates **MANAGER** or **EMPLOYEE** only — never **ADMIN** or **CUSTOMER**
+- Initial **ADMIN** remains **bootstrap/env seed** (`ORGANIZATION_ADMIN_*`) — not creatable via normal staff APIs
+- Branch scope for MANAGER/EMPLOYEE uses **`staff_branch_assignments`** only — **no `branchId` on `users`**
+- **`PUT /api/admin/staff/:id`** — profile fields only; **no role escalation**, no password/branch updates on that route
+- **`PUT .../branches`** replaces the full assignment set; does not change roles
+- All `/api/admin/staff*` routes: **ADMIN only** (`requireOrganizationAdminMiddleware`)
+
 ---
 
 ## D. Authorization (organization)
@@ -88,26 +97,42 @@ The **BACKEND PROJECT STRUCTURE** tree below is a living inventory — **keep it
 
 ---
 
-## G. API structure (actual pattern)
+## G. MANDATORY backend architecture (approved 2026-10-06)
+
+**THIS ARCHITECTURE IS MANDATORY FOR ALL FUTURE DAN CAFE BACKEND WORK.**  
+**DO NOT MIX ARCHITECTURES.** **DO NOT PLACE FILES IN CONVENIENT BUT INCORRECT FOLDERS.**
 
 | Layer | Location | Responsibility |
 |-------|----------|----------------|
-| **Bootstrap** | `src/index.ts`, `src/server.ts` | App, middleware order, route mounts |
-| **Routes** | `src/routes/*.route.ts` | Paths, JWT/staff middleware chains |
-| **Controllers** | `src/**/**.controller.ts` | Thin: tenant check, parse, JSON status |
-| **Services** | `src/**/**.service.ts` | Business logic, Prisma via injected client |
-| **DTO / input** | `*Dto.ts`, `*Input.ts`, `errors.ts` | Validation, public shapes |
-| **Auth** | `src/auth/` | Customer OTP, staff login, JWT, refresh, roles |
-| **Tenant** | `src/tenant/` | Resolution, org Prisma registry |
-| **Branches** | `src/branches/` | Customer + admin branch modules |
-| **Menu** | `src/menu/` | Categories, products, branch_products, customer menu |
-| **Platform** | `src/config/platformDb.ts` | Platform Prisma (tenancy plane) |
-| **Swagger UI** | `src/swagger/swaggerUi.ts` | Serves `swagger.json` |
-| **Types** | `src/types/express.ts` | `tenant`, `orgAccessAuth`, `staffAuth` |
+| **Bootstrap** | `src/index.ts`, `src/server.ts`, `src/shutdown.ts` | Process entry, Express app, route mounts |
+| **Routes** | `src/routes/{admin,staff,customer}/`, shared `auth.route.ts`, `health.route.ts` | URL paths unchanged; middleware chains |
+| **Controllers** | `src/controller/{admin,staff,customer}/…`, shared `controller/auth/`, `health.controller.ts` | Thin HTTP only — no Prisma business rules |
+| **Joi schemas** | `src/schema/{module}/…` | HTTP body/query/params validation |
+| **Middleware** | `src/middleware/{auth,authorization,validation,error}/` | JWT, RBAC, `validateRequest`, shared error helper |
+| **Modules** | `src/modules/{auth,branches,menu,…}/` | **Single copy** of domain/business logic per module |
+| **Tenant** | `src/tenant/` | Multi-tenancy resolution and org Prisma registry |
+| **Config / types / utils** | `src/config/`, `src/types/`, `src/utils/` | Platform DB, Express augmentation, stateless helpers |
+| **Prisma runtime helpers** | `src/prisma/` (optional) | **Not** schema/migrations — those stay under root `prisma/` |
+| **Swagger UI** | `src/swagger/swaggerUi.ts` | Serves repo-root `swagger.json` |
 
-**Legacy note:** Older rule mentioned `src/controller/client/` and single `prisma/schema.prisma` — **not current**. Do not move working files to match legacy layout without an explicit refactor task.
+**Strict rules:**
 
-**Errors:** Domain errors (`AuthError`, `BranchError`, `MenuError`, `TenantError`) with `code`, `statusCode`, `message` — map in controllers; no raw Prisma errors to clients.
+1. HTTP controllers → `src/controller/{surface}/…`
+2. Joi request schemas → `src/schema/{module}/…`
+3. Shared Express middleware → `src/middleware/…`
+4. Business/domain/services → `src/modules/{module}/…`
+5. Routes → `src/routes/{surface}/…`
+6. Shared types → `src/types/`; shared stateless helpers → `src/utils/`
+7. Tenant infrastructure → `src/tenant/`
+8. **Do NOT** mix controllers, Joi schemas, services, and middleware inside one feature folder.
+9. **Do NOT** duplicate shared business logic for ADMIN / MANAGER / EMPLOYEE / CUSTOMER — role behavior belongs at route/controller/authorization boundaries.
+10. Before creating **any** new backend file, decide which approved layer owns it.
+11. If a feature genuinely requires changing this architecture, **report first** — do not silently introduce a second pattern.
+12. Update **BACKEND PROJECT STRUCTURE** in this file in the **same change** whenever layout changes.
+
+**Validation:** Joi (`joi@^18`) + `validateRequest()` **owns HTTP request validation** (body/query/params). Controllers must **not** re-call `parse*Body()` / `parse*Query()` when the route already uses Joi middleware. **Modules/services** own business/domain validation (existence, RBAC side effects, DB invariants). Avoid duplicate Joi + manual HTTP parsing. Use `sendControllerError()` for consistent domain error JSON unless a controller needs special behavior.
+
+**Errors:** Domain errors (`AuthError`, `BranchError`, `MenuError`, `TenantResolutionError`) — map in controllers or shared `sendControllerError`; never expose raw Prisma errors, stack traces, or secrets.
 
 ---
 
@@ -257,183 +282,77 @@ dan_cafe_backend/
 │       ├── schema.prisma
 │       └── seed.ts
 ├── src/
-│   ├── index.ts                          # process entry
-│   ├── server.ts                         # Express app, middleware order, route mounts
-│   ├── shutdown.ts                       # graceful shutdown hooks
-│   ├── auth/
-│   │   ├── errors.ts
-│   │   ├── authorization/
-│   │   │   ├── branchAccess.ts
-│   │   │   ├── branchAccess.test.ts
-│   │   │   ├── loadStaffAuthorization.ts
-│   │   │   └── staffAuthorization.middleware.ts
-│   │   ├── customer/
-│   │   │   ├── customerMeUser.ts
-│   │   │   ├── getMe.controller.ts
-│   │   │   ├── getMe.service.ts
-│   │   │   ├── getMe.service.test.ts
-│   │   │   ├── publicUser.ts
-│   │   │   ├── requestOtp.controller.ts
-│   │   │   ├── requestOtp.service.ts
-│   │   │   ├── requestOtp.service.test.ts
-│   │   │   ├── verifyOtp.controller.ts
-│   │   │   ├── verifyOtp.service.ts
-│   │   │   └── verifyOtp.service.test.ts
-│   │   ├── email/
-│   │   │   └── normalizeEmail.ts
-│   │   ├── jwt/
-│   │   │   ├── orgAccessAuth.types.ts
-│   │   │   ├── orgAccessJwt.middleware.ts
-│   │   │   ├── orgAccessJwt.middleware.test.ts
-│   │   │   ├── orgJwt.config.ts
-│   │   │   ├── signOrgAccessToken.ts
-│   │   │   ├── verifyOrgAccessToken.ts
-│   │   │   └── verifyOrgAccessToken.test.ts
-│   │   ├── otp/
-│   │   │   ├── config.ts
-│   │   │   ├── generate.ts
-│   │   │   └── hash.ts
-│   │   ├── password/
-│   │   │   ├── password.config.ts
-│   │   │   └── password.service.ts
-│   │   ├── phone/
-│   │   │   ├── normalizePhone.ts
-│   │   │   └── phoneRegion.ts
-│   │   ├── refresh/
-│   │   │   ├── generateRefreshToken.ts
-│   │   │   ├── parseRefreshToken.ts
-│   │   │   ├── refreshToken.config.ts
-│   │   │   └── refreshTokenRepository.ts
-│   │   ├── roles/
-│   │   │   └── organizationRoleKeys.ts
-│   │   ├── session/
-│   │   │   ├── assertCustomerSessionUser.ts
-│   │   │   ├── assertOrgSessionUserForRefresh.ts
-│   │   │   ├── assertStaffSessionUser.ts
-│   │   │   └── userSessionHelpers.ts
-│   │   ├── sms/
-│   │   │   ├── SmsProvider.ts
-│   │   │   ├── noopSmsProvider.ts
-│   │   │   ├── productionSmsProviderGate.ts
-│   │   │   └── smsProviderFactory.ts
-│   │   ├── staff/
-│   │   │   ├── getStaffMe.controller.ts
-│   │   │   ├── getStaffMe.service.ts
-│   │   │   ├── getStaffMe.service.test.ts
-│   │   │   ├── staffLogin.controller.ts
-│   │   │   ├── staffLogin.service.ts
-│   │   │   ├── staffLogin.service.test.ts
-│   │   │   ├── staffMeUser.ts
-│   │   │   └── staffPublicUser.ts
-│   │   └── token/
-│   │       ├── logout.controller.ts
-│   │       ├── logout.service.ts
-│   │       ├── logout.service.test.ts
-│   │       ├── refreshToken.controller.ts
-│   │       ├── refreshToken.service.ts
-│   │       └── refreshToken.service.test.ts
-│   ├── branches/
-│   │   ├── branchDto.ts
-│   │   ├── branches.controller.ts
-│   │   ├── errors.ts
-│   │   ├── getBranch.service.ts
-│   │   ├── getBranch.service.test.ts
-│   │   ├── listBranches.service.ts
-│   │   ├── listBranches.service.test.ts
-│   │   ├── parseBranchId.ts
-│   │   └── admin/
-│   │       ├── adminBranchAccess.ts
-│   │       ├── adminBranches.controller.ts
-│   │       ├── adminBranches.service.test.ts
-│   │       ├── branchInput.ts
-│   │       ├── createBranch.service.ts
-│   │       ├── listAdminBranches.service.ts
-│   │       ├── openingHoursInput.ts
-│   │       ├── openingHoursInput.test.ts
-│   │       ├── patchBranchStatus.service.ts
-│   │       └── updateBranch.service.ts
+│   ├── index.ts
+│   ├── server.ts
+│   ├── shutdown.ts
 │   ├── config/
 │   │   └── platformDb.ts
-│   ├── controller/                       # legacy MVC placeholders + health
+│   ├── controller/
 │   │   ├── health.controller.ts
-│   │   ├── admin/                        # (empty)
-│   │   ├── cafe.branch/                  # (empty)
-│   │   └── client/                       # (empty)
-│   ├── menu/
-│   │   ├── errors.ts
-│   │   ├── menuAccess.ts
-│   │   ├── menu.service.test.ts
-│   │   ├── money.ts
-│   │   ├── parseMenuId.ts
-│   │   ├── sharedInput.ts
-│   │   ├── branchProducts/
-│   │   │   ├── adminBranchProducts.controller.ts
-│   │   │   ├── branchProductAccess.ts
-│   │   │   ├── branchProductDto.ts
-│   │   │   ├── branchProductInput.ts
-│   │   │   ├── branchProducts.service.test.ts
-│   │   │   ├── listBranchProducts.service.ts
-│   │   │   └── upsertBranchProduct.service.ts
-│   │   ├── categories/
-│   │   │   ├── adminCategories.controller.ts
-│   │   │   ├── categoryDto.ts
-│   │   │   ├── categoryInput.ts
-│   │   │   └── categoryServices.ts
-│   │   ├── customer/
-│   │   │   ├── branchMenuDto.ts
-│   │   │   └── getBranchMenu.service.ts
-│   │   └── products/
-│   │       ├── adminProducts.controller.ts
-│   │       ├── productDto.ts
-│   │       ├── productInput.ts
-│   │       └── productServices.ts
-│   ├── middleware/                       # (empty — shared Express middleware)
-│   ├── prisma/                           # (empty — org client helpers if extracted)
+│   │   ├── auth/                         # shared token endpoints
+│   │   │   ├── logout.controller.ts
+│   │   │   └── refreshToken.controller.ts
+│   │   ├── admin/
+│   │   │   ├── branches/
+│   │   │   │   └── adminBranches.controller.ts
+│   │   │   ├── menu/
+│   │   │   │   ├── branchProducts/adminBranchProducts.controller.ts
+│   │   │   │   ├── categories/adminCategories.controller.ts
+│   │   │   │   └── products/adminProducts.controller.ts
+│   │   │   └── staff/
+│   │   │       └── staff.controller.ts
+│   │   ├── staff/auth/
+│   │   │   ├── getStaffMe.controller.ts
+│   │   │   └── staffLogin.controller.ts
+│   │   └── customer/
+│   │       ├── auth/                     # OTP + GET /me
+│   │       └── branches/branches.controller.ts
+│   ├── middleware/
+│   │   ├── auth/orgAccessJwt.middleware.ts (+ test)
+│   │   ├── authorization/                # staff RBAC, branchAccess
+│   │   ├── validation/                   # validateRequest, joiDomainError (+ test)
+│   │   └── error/controllerError.ts
+│   ├── modules/
+│   │   ├── auth/                         # customer/staff/token domain (no controllers)
+│   │   ├── branches/                     # customer + admin branch services
+│   │   ├── menu/                         # catalog, branch_products, customer menu
+│   │   └── staff/                        # admin staff provisioning (service + errors + dto)
 │   ├── routes/
 │   │   ├── index.ts
-│   │   ├── adminBranches.route.ts        # includes admin branch-products routes
-│   │   ├── adminCategories.route.ts
-│   │   ├── adminProducts.route.ts
 │   │   ├── auth.route.ts
-│   │   ├── branches.route.ts
-│   │   └── health.route.ts
-│   ├── schema/                           # (empty — validation schemas if centralized)
-│   ├── swagger/
-│   │   └── swaggerUi.ts
-│   ├── tenant/
-│   │   ├── constants.ts
-│   │   ├── errors.ts
-│   │   ├── hostname.ts
-│   │   ├── hostname.test.ts
-│   │   ├── organizationDatabaseResolver.ts
-│   │   ├── organizationPrismaRegistry.ts
-│   │   ├── organizationPrismaRegistry.test.ts
-│   │   ├── tenantMiddleware.ts
-│   │   ├── tenantMode.ts
-│   │   ├── tenantRegistry.ts
-│   │   ├── tenantResolver.service.ts
-│   │   ├── tenantResolver.service.test.ts
-│   │   └── types.ts
-│   ├── types/
-│   │   └── express.ts
-│   └── utils/                            # (empty — shared helpers)
+│   │   ├── health.route.ts
+│   │   ├── admin/branches.route.ts       # includes branch-products admin routes
+│   │   ├── admin/categories.route.ts
+│   │   ├── admin/products.route.ts
+│   │   ├── admin/staff.route.ts
+│   │   └── customer/branches.route.ts
+│   ├── schema/
+│   │   ├── auth/customerAuth.schema.ts, staffAuth.schema.ts
+│   │   ├── branches/branches.schema.ts, openingHours.schema.ts
+│   │   ├── menu/                         # category, product, branchProduct, shared
+│   │   └── staff/staff.schema.ts
+│   ├── swagger/swaggerUi.ts
+│   ├── tenant/                           # resolution, registry, middleware
+│   ├── types/express.ts
+│   ├── prisma/                           # (empty — runtime Prisma helpers only)
+│   └── utils/                            # (empty — shared stateless helpers)
 ├── swagger.json                          # OpenAPI contract (Flutter codegen)
 ├── tsconfig.json
 ├── dist/                                 # generated by `npm run build` (gitignored)
 └── node_modules/                         # generated by `npm install` (gitignored)
 ```
 
-**Future modules (add under `src/` when built, update this section):**  
-`orders/`, `payments/`, `loyalty/`, `inventory/`, `realtime/`, `jobs/` — mirror existing `routes` + `services` + `errors` + tests + swagger.
+**Future modules (MANDATORY pattern — e.g. orders):**  
+`controller/{admin,staff,customer}/orders/`, `schema/orders/`, `modules/orders/`, `routes/{admin,staff,customer}/orders.route.ts` — **one** business module, multiple surfaces only where HTTP differs.
 
-**Naming:** `*.route.ts`, `*.controller.ts`, `*.service.ts`, `*.service.test.ts`, `*Dto.ts`, `*Input.ts`, `errors.ts`.
+**Naming:** `*.route.ts`, `*.controller.ts`, `*.service.ts`, `*.service.test.ts`, `*.schema.ts`, `*.middleware.ts`, `*Dto.ts`, `errors.ts`; legacy `*Input.ts` re-export barrels may point at `schema/` until removed.
 
 ---
 
 ## Rule enforcement (before implementing)
 
 1. Inspect the nearest existing module (e.g. BRANCH-2 for admin CRUD pattern)
-2. Follow folder structure above; extend `src/menu/` or `src/branches/` rather than new top-level patterns
+2. Follow **§G mandatory architecture**; add files only under the approved layer (`controller/`, `schema/`, `modules/`, `middleware/`, `routes/`)
 3. Reuse tenant + auth middleware; do not duplicate JWT verification
 4. Update **`swagger.json`** in the same change as HTTP routes
 5. Add/update **`src/**/*.test.ts`**
@@ -446,7 +365,7 @@ dan_cafe_backend/
 ## Swagger
 
 - Bump `info.version` on API changes
-- Tags align with modules: `CustomerAuth`, `StaffAuth`, `Branches`, `AdminBranches`, `AdminCategories`, `AdminProducts`, `AdminBranchProducts`
+- Tags align with modules: `CustomerAuth`, `StaffAuth`, `Branches`, `AdminBranches`, `AdminCategories`, `AdminProducts`, `AdminBranchProducts`, `AdminStaff`
 - Bearer auth on protected routes; document errors consistently
 
 ---

@@ -1,5 +1,5 @@
-import type { StaffAuthorizationContext } from '../auth/authorization/loadStaffAuthorization';
-import type { OrgAccessAuthContext } from '../auth/jwt/orgAccessAuth.types';
+import type { StaffAuthorizationContext } from '../middleware/authorization/loadStaffAuthorization';
+import type { OrgAccessAuthContext } from '../modules/auth/jwt/orgAccessAuth.types';
 import type { TenantContext } from '../tenant/types';
 
 declare global {

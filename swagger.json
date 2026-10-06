@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe API",
     "description": "Backend API for Dan Cafe customer mobile app. Customer authentication is phone OTP only. Tenant-scoped auth routes require organization resolution (production: API hostname; local dev: X-Organization-Slug header).",
-    "version": "1.10.0"
+    "version": "1.11.0"
   },
   "servers": [
     {
@@ -47,6 +47,10 @@
     {
       "name": "AdminBranchProducts",
       "description": "Per-branch product offering (branch_products; ADMIN/MANAGER assigned)"
+    },
+    {
+      "name": "AdminStaff",
+      "description": "Organization staff provisioning (ADMIN only; MANAGER/EMPLOYEE)"
     }
   ],
   "paths": {
@@ -873,6 +877,105 @@
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MenuIsActiveBody" } } } },
         "responses": {
           "200": { "description": "Updated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetailSuccess" } } } }
+        }
+      }
+    },
+    "/api/admin/staff": {
+      "get": {
+        "tags": ["AdminStaff"],
+        "operationId": "listAdminStaff",
+        "summary": "List organization staff (ADMIN only)",
+        "description": "Returns ADMIN, MANAGER, and EMPLOYEE users. CUSTOMER accounts are excluded.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "role", "in": "query", "schema": { "type": "string", "enum": ["ADMIN", "MANAGER", "EMPLOYEE"] } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Staff list", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffListSuccess" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } } },
+          "403": { "description": "Forbidden (non-ADMIN)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } } }
+        }
+      },
+      "post": {
+        "tags": ["AdminStaff"],
+        "operationId": "createAdminStaff",
+        "summary": "Create MANAGER or EMPLOYEE (ADMIN only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffCreateBody" } } }
+        },
+        "responses": {
+          "201": { "description": "Staff created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffDetailSuccess" } } } },
+          "409": { "description": "Email already exists", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffErrorResponse" } } } }
+        }
+      }
+    },
+    "/api/admin/staff/{staffId}": {
+      "get": {
+        "tags": ["AdminStaff"],
+        "operationId": "getAdminStaffById",
+        "summary": "Get staff member (ADMIN only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "staffId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Staff profile", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffDetailSuccess" } } } },
+          "404": { "description": "Not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffErrorResponse" } } } }
+        }
+      },
+      "put": {
+        "tags": ["AdminStaff"],
+        "operationId": "updateAdminStaff",
+        "summary": "Update staff profile (fullName, email only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "staffId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffUpdateBody" } } } },
+        "responses": {
+          "200": { "description": "Updated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffDetailSuccess" } } } }
+        }
+      }
+    },
+    "/api/admin/staff/{staffId}/status": {
+      "patch": {
+        "tags": ["AdminStaff"],
+        "operationId": "patchAdminStaffStatus",
+        "summary": "Activate or deactivate staff (ADMIN only)",
+        "description": "API status INACTIVE maps to user status DISABLED. Login denied for non-ACTIVE users.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "staffId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffStatusBody" } } } },
+        "responses": {
+          "200": { "description": "Status updated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffDetailSuccess" } } } }
+        }
+      }
+    },
+    "/api/admin/staff/{staffId}/branches": {
+      "put": {
+        "tags": ["AdminStaff"],
+        "operationId": "replaceAdminStaffBranches",
+        "summary": "Replace staff branch assignments (MANAGER/EMPLOYEE only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "staffId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffBranchesBody" } } } },
+        "responses": {
+          "200": { "description": "Assignments replaced", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffDetailSuccess" } } } },
+          "403": { "description": "Not MANAGER/EMPLOYEE", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffErrorResponse" } } } }
         }
       }
     },
@@ -1812,6 +1915,101 @@
         "properties": {
           "success": { "type": "boolean", "example": true },
           "data": { "$ref": "#/components/schemas/BranchProductItemData" }
+        }
+      },
+      "StaffErrorResponse": {
+        "type": "object",
+        "required": ["success", "error", "message"],
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": { "type": "string", "example": "STAFF_EMAIL_ALREADY_EXISTS" },
+          "message": { "type": "string" }
+        }
+      },
+      "StaffBranchSummary": {
+        "type": "object",
+        "required": ["id", "code", "nameEn", "nameAr"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "code": { "type": "string" },
+          "nameEn": { "type": "string" },
+          "nameAr": { "type": "string" }
+        }
+      },
+      "StaffPublic": {
+        "type": "object",
+        "required": ["id", "fullName", "email", "status", "roles", "branches", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "fullName": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+          "roles": { "type": "array", "items": { "type": "string" } },
+          "branches": { "type": "array", "items": { "$ref": "#/components/schemas/StaffBranchSummary" } },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "StaffCreateBody": {
+        "type": "object",
+        "required": ["fullName", "email", "password", "role", "branchIds"],
+        "properties": {
+          "fullName": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 12 },
+          "role": { "type": "string", "enum": ["MANAGER", "EMPLOYEE"] },
+          "branchIds": { "type": "array", "items": { "type": "string", "format": "uuid" }, "minItems": 1 }
+        }
+      },
+      "StaffUpdateBody": {
+        "type": "object",
+        "properties": {
+          "fullName": { "type": "string" },
+          "email": { "type": "string", "format": "email" }
+        }
+      },
+      "StaffStatusBody": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] }
+        }
+      },
+      "StaffBranchesBody": {
+        "type": "object",
+        "required": ["branchIds"],
+        "properties": {
+          "branchIds": { "type": "array", "items": { "type": "string", "format": "uuid" }, "minItems": 1 }
+        }
+      },
+      "StaffListData": {
+        "type": "object",
+        "required": ["staff"],
+        "properties": {
+          "staff": { "type": "array", "items": { "$ref": "#/components/schemas/StaffPublic" } }
+        }
+      },
+      "StaffListSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/StaffListData" }
+        }
+      },
+      "StaffDetailData": {
+        "type": "object",
+        "required": ["staff"],
+        "properties": {
+          "staff": { "$ref": "#/components/schemas/StaffPublic" }
+        }
+      },
+      "StaffDetailSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/StaffDetailData" }
         }
       },
       "CustomerMenuProduct": {

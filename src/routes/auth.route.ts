@@ -1,19 +1,37 @@
 import { Router } from 'express';
 
-import { getAuthMe } from '../auth/customer/getMe.controller';
-import { postCustomerOtpRequest } from '../auth/customer/requestOtp.controller';
-import { postCustomerOtpVerify } from '../auth/customer/verifyOtp.controller';
-import { orgAccessJwtMiddleware } from '../auth/jwt/orgAccessJwt.middleware';
-import { getStaffAuthMe } from '../auth/staff/getStaffMe.controller';
-import { postStaffLogin } from '../auth/staff/staffLogin.controller';
-import { postAuthLogout } from '../auth/token/logout.controller';
-import { postTokenRefresh } from '../auth/token/refreshToken.controller';
+import { postAuthLogout } from '../controller/auth/logout.controller';
+import { postTokenRefresh } from '../controller/auth/refreshToken.controller';
+import { getAuthMe } from '../controller/customer/auth/getMe.controller';
+import { postCustomerOtpRequest } from '../controller/customer/auth/requestOtp.controller';
+import { postCustomerOtpVerify } from '../controller/customer/auth/verifyOtp.controller';
+import { getStaffAuthMe } from '../controller/staff/auth/getStaffMe.controller';
+import { postStaffLogin } from '../controller/staff/auth/staffLogin.controller';
+import { orgAccessJwtMiddleware } from '../middleware/auth/orgAccessJwt.middleware';
+import { validateRequest } from '../middleware/validation/validate.middleware';
+import {
+  customerOtpRequestBodySchema,
+  customerOtpVerifyBodySchema,
+} from '../schema/auth/customerAuth.schema';
+import { staffLoginBodySchema } from '../schema/auth/staffAuth.schema';
 
 const router = Router();
 
-router.post('/customer/otp/request', postCustomerOtpRequest);
-router.post('/customer/otp/verify', postCustomerOtpVerify);
-router.post('/staff/login', postStaffLogin);
+router.post(
+  '/customer/otp/request',
+  validateRequest('auth', { body: customerOtpRequestBodySchema }),
+  postCustomerOtpRequest,
+);
+router.post(
+  '/customer/otp/verify',
+  validateRequest('auth', { body: customerOtpVerifyBodySchema }),
+  postCustomerOtpVerify,
+);
+router.post(
+  '/staff/login',
+  validateRequest('auth', { body: staffLoginBodySchema }),
+  postStaffLogin,
+);
 router.post('/token/refresh', postTokenRefresh);
 router.get('/me', orgAccessJwtMiddleware, getAuthMe);
 router.get('/staff/me', orgAccessJwtMiddleware, getStaffAuthMe);

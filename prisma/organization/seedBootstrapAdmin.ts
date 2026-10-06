@@ -3,10 +3,10 @@ import {
   type PrismaClient,
 } from '@prisma/client-organization';
 
-import { normalizeEmail } from '../../src/auth/email/normalizeEmail';
-import { BOOTSTRAP_ADMIN_MIN_PASSWORD_LENGTH } from '../../src/auth/password/password.config';
-import { hashPassword } from '../../src/auth/password/password.service';
-import { ORGANIZATION_ROLE_KEYS } from '../../src/auth/roles/organizationRoleKeys';
+import { normalizeEmail } from '../../src/modules/auth/email/normalizeEmail';
+import { BOOTSTRAP_ADMIN_MIN_PASSWORD_LENGTH } from '../../src/modules/auth/password/password.config';
+import { hashPassword } from '../../src/modules/auth/password/password.service';
+import { ORGANIZATION_ROLE_KEYS } from '../../src/modules/auth/roles/organizationRoleKeys';
 
 /**
  * Idempotent first organization ADMIN from environment (development/bootstrap only).

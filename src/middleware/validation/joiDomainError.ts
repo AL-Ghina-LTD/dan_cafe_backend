@@ -1,0 +1,108 @@
+import type { ValidationError as JoiValidationError, ValidationErrorItem } from 'joi';
+
+import { AuthError, type AuthErrorCode } from '../../modules/auth/errors';
+import { BranchError, type BranchErrorCode } from '../../modules/branches/errors';
+import { MenuError, type MenuErrorCode } from '../../modules/menu/errors';
+import { StaffError, type StaffErrorCode } from '../../modules/staff/errors';
+
+export type ValidationDomain = 'auth' | 'branch' | 'menu' | 'staff';
+
+function messageFromDetail(detail: ValidationErrorItem): string {
+  if (detail.type === 'object.min' && detail.context?.limit === 1) {
+    return 'At least one field must be provided';
+  }
+  return detail.message.replace(/"/g, '');
+}
+
+export function throwFromJoiError(
+  domain: ValidationDomain,
+  error: JoiValidationError,
+  defaultCode?: string,
+): never {
+  const detail = error.details[0];
+  if (!detail) {
+    throwGeneric(domain, defaultCode ?? 'VALIDATION_ERROR', 'Validation failed');
+  }
+
+  const contextMessage =
+    typeof detail.context?.message === 'string' ? detail.context.message : undefined;
+  const message = contextMessage ?? messageFromDetail(detail);
+  const pathKey = detail.path.join('.');
+  const type = detail.type;
+
+  if (domain === 'branch') {
+    if (
+      type === 'openingHours.invalid' ||
+      pathKey.includes('openTime') ||
+      pathKey.includes('closeTime') ||
+      detail.context?.branchCode === 'BRANCH_INVALID_OPENING_HOURS'
+    ) {
+      throw new BranchError('BRANCH_INVALID_OPENING_HOURS', 400, message);
+    }
+    throw new BranchError(
+      ((detail.context?.branchCode as BranchErrorCode | undefined) ??
+        (defaultCode as BranchErrorCode | undefined) ??
+        'VALIDATION_ERROR') as BranchErrorCode,
+      400,
+      message,
+    );
+  }
+
+  if (domain === 'menu') {
+    throw new MenuError(
+      ((detail.context?.menuCode as MenuErrorCode | undefined) ??
+        (defaultCode as MenuErrorCode | undefined) ??
+        'VALIDATION_ERROR') as MenuErrorCode,
+      400,
+      message,
+    );
+  }
+
+  if (domain === 'staff') {
+    throw new StaffError(
+      ((detail.context?.staffCode as StaffErrorCode | undefined) ??
+        (defaultCode as StaffErrorCode | undefined) ??
+        'VALIDATION_ERROR') as StaffErrorCode,
+      400,
+      message,
+    );
+  }
+
+  throw new AuthError(
+    ((detail.context?.authCode as AuthErrorCode | undefined) ??
+      (defaultCode as AuthErrorCode | undefined) ??
+      'VALIDATION_ERROR') as AuthErrorCode,
+    400,
+    message,
+  );
+}
+
+function throwGeneric(domain: ValidationDomain, code: string, message: string): never {
+  if (domain === 'branch') {
+    throw new BranchError(code as BranchErrorCode, 400, message);
+  }
+  if (domain === 'menu') {
+    throw new MenuError(code as MenuErrorCode, 400, message);
+  }
+  if (domain === 'staff') {
+    throw new StaffError(code as StaffErrorCode, 400, message);
+  }
+  throw new AuthError(code as AuthErrorCode, 400, message);
+}
+
+export function validateWithDomain<T>(
+  domain: ValidationDomain,
+  schema: { validate: (value: unknown, options?: object) => { error?: JoiValidationError; value: T } },
+  value: unknown,
+  options?: { defaultCode?: string },
+): T {
+  const result = schema.validate(value, {
+    abortEarly: true,
+    stripUnknown: false,
+    convert: true,
+  });
+  if (result.error) {
+    throwFromJoiError(domain, result.error, options?.defaultCode);
+  }
+  return result.value;
+}

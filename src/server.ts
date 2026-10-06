@@ -3,6 +3,7 @@ import {
   adminBranchesRoutes,
   adminCategoriesRoutes,
   adminProductsRoutes,
+  adminStaffRoutes,
   authRoutes,
   branchesRoutes,
   healthRoutes,
@@ -33,6 +34,7 @@ app.use('/api/branches', branchesRoutes);
 app.use('/api/admin/branches', adminBranchesRoutes);
 app.use('/api/admin/categories', adminCategoriesRoutes);
 app.use('/api/admin/products', adminProductsRoutes);
+app.use('/api/admin/staff', adminStaffRoutes);
 app.use(tenantResolutionErrorHandler);
 
 export default app;

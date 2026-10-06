@@ -4,7 +4,7 @@
 
 **Last updated:** 2026-10-06  
 **Repository:** `dan_cafe_backend`  
-**Documentation version:** 1.20.0 (MENU-2 — branch_products + customer branch menu)
+**Documentation version:** 1.22.0 (Admin staff management APIs — MANAGER/EMPLOYEE provisioning)
 
 
 ---
@@ -133,6 +133,25 @@ All Dan Cafe **branches** share the **Dan Cafe organization database**. Branch-s
 4. If an item is unavailable at the selected branch, UX should guide switching branch (not silent cross-branch fulfillment).
 5. Customer selects **pickup time**; no delivery engine in V1.
 
+### 4.4 Approved backend code architecture (2026-10-06 refactor)
+
+Structure + HTTP validation cleanup only — **no API contract, database, or business-rule changes** were intended in this refactor.
+
+| Layer | Location | Responsibility |
+|-------|----------|----------------|
+| **Controllers** | `src/controller/{admin,staff,customer}/…` (+ shared `controller/auth`, `health`) | Thin HTTP: tenant/auth context, call modules, JSON responses |
+| **Routes** | `src/routes/{admin,customer}/…`, `auth.route.ts`, `health.route.ts` | Mount paths, middleware chains (JWT, RBAC, Joi validation) |
+| **Joi schemas** | `src/schema/{auth,branches,menu}/…` | HTTP input validation (body, query, params) |
+| **Middleware** | `src/middleware/{auth,authorization,validation,error}/…` | JWT, staff RBAC, reusable Joi validator, shared domain error helper |
+| **Modules** | `src/modules/{auth,branches,menu}/…` | Shared business/domain logic (single copy per domain — not duplicated per role) |
+| **Tenant** | `src/tenant/` | Hostname/slug resolution, org Prisma registry |
+| **Config / types** | `src/config/`, `src/types/` | Platform DB client, Express request augmentation |
+| **Prisma schemas** | `prisma/platform/`, `prisma/organization/` | Migrations unchanged; `src/prisma/` reserved for runtime helpers only |
+
+**Validation standard:** [Joi](https://joi.dev/) (`joi@^18`) + `validateRequest()` is the **single HTTP input validation path** on protected routes. Controllers consume validated `req.body` / `req.query` — they do not re-run `parse*Body()` when Joi already ran. **`applyManagerBranchUpdateAuthorization`** and similar helpers enforce authorization/business rules after Joi. Staff login uses `schema/auth/staffAuth.schema.ts`. Shared controller errors: `middleware/error/controllerError.ts` (`sendControllerError`).
+
+**Role separation:** Admin, staff, and customer differ at **routes/controllers/authorization**; branch/menu/auth business services live once under `src/modules/`.
+
 ---
 
 ## 5. Current backend technology
@@ -142,6 +161,7 @@ All Dan Cafe **branches** share the **Dan Cafe organization database**. Branch-s
 | Runtime | Node.js 20 (Docker), local dev flexible | `Dockerfile` uses `node:20-alpine` |
 | Language | TypeScript | Compiled to `dist/` via `tsc` |
 | HTTP | Express **5** | `express@^5.2.1` |
+| Request validation | **Joi** | `joi@^18` — centralized under `src/schema/` + `validateRequest` middleware |
 | Database | PostgreSQL **16** | Via Docker Compose `postgres:16-alpine` |
 | ORM | **Prisma 7** | Driver adapter `@prisma/adapter-pg` + `pg` pool |
 | Prisma projects | **Dual** � `prisma/platform/`, `prisma/organization/` | Separate schemas, migrations, generated clients |
@@ -388,6 +408,12 @@ If `migrate resolve` does not insert a history row, insert into `_prisma_migrati
 | Health | `GET` | `/api/health` | No |
 | CustomerAuth | `POST` | `/api/auth/customer/otp/request` | **Required** |
 | CustomerAuth | `POST` | `/api/auth/customer/otp/verify` | **Required** |
+| AdminStaff | `GET/POST` | `/api/admin/staff` | **Required** + Bearer + **ADMIN** |
+| AdminStaff | `GET/PUT` | `/api/admin/staff/:staffId` | **Required** + Bearer + **ADMIN** |
+| AdminStaff | `PATCH` | `/api/admin/staff/:staffId/status` | **Required** + Bearer + **ADMIN** |
+| AdminStaff | `PUT` | `/api/admin/staff/:staffId/branches` | **Required** + Bearer + **ADMIN** |
+
+See **§26** for staff management behavior, RBAC, and status semantics.
 
 ### 8.1 `GET /api/health`
 
@@ -531,6 +557,9 @@ The following sections are **placeholders**. Expand each into full subsections (
 | 2026-10-04 | 1.3.2 | Step 2B: platform seed, Dan Cafe organization, �13.4, �14 open issues |
 | 2026-10-04 | 1.4.0 | Step 2C: tenant resolution design (�15), request flow, security, local/prod DB resolution |
 | 2026-10-04 | 1.4.1 | Domain-based production tenant resolution; proposed `organization_domains`; supersede prod header-primary model |
+| 2026-10-06 | 1.22.0 | Admin staff management: `/api/admin/staff*` (ADMIN-only); MANAGER/EMPLOYEE create + branch assignments; Swagger v1.11.0; **no DB migration** |
+| 2026-10-06 | 1.21.1 | Final cleanup: removed duplicate controller parsing where Joi runs; staff login Joi; `sendControllerError` adoption; **no API/DB behavior change** |
+| 2026-10-06 | 1.21.0 | Architecture refactor: `controller/`, `modules/`, `schema/`, `middleware/`, `routes/{admin,customer}`; Joi HTTP validation; docs + Cursor rule updated; **no API URL or DB migration changes** |
 | 2026-10-06 | 1.20.0 | MENU-2: branch_products, admin branch offering APIs, GET /branches/:id/menu |
 | 2026-10-06 | 1.19.0 | MENU-1: categories + products master menu, admin CRUD, Decimal prices |
 | 2026-10-06 | 1.18.0 | BRANCH-2: GET/POST/PUT/PATCH admin branch APIs, role/branch authorization |
@@ -3197,4 +3226,67 @@ New offers require **active** product + category. `isOffered=false` **deletes** 
 
 ---
 
-*End of master technical documentation (v1.20.0 — MENU-2).*
+## 26. STAFF-1 — Admin staff management (IMPLEMENTED)
+
+> **Scope:** Organization DB only. **ADMIN-only** HTTP APIs to provision **MANAGER** and **EMPLOYEE** accounts and manage branch assignments. **CUSTOMER** users are excluded from list/get. **ADMIN** accounts are **not** creatable or promotable through these APIs (bootstrap/env provisioning remains the protected path for initial ADMIN).
+
+### 26.1 Architecture
+
+| Layer | Location |
+|-------|----------|
+| Routes | `src/routes/admin/staff.route.ts` → mounted at `/api/admin/staff` |
+| Controller | `src/controller/admin/staff/staff.controller.ts` |
+| Joi | `src/schema/staff/staff.schema.ts` |
+| Service | `src/modules/staff/staff.service.ts`, `errors.ts`, `staff.dto.ts` |
+
+Middleware chain on every endpoint: **`tenantResolverMiddleware`** (global) → **`orgAccessJwtMiddleware`** → **`requireOrganizationAdminMiddleware`** (loads DB roles via `assertStaffSessionUser`).
+
+### 26.2 Endpoints
+
+| Method | Path | Body / query | Notes |
+|--------|------|--------------|-------|
+| `GET` | `/api/admin/staff` | `?role=`, `?status=ACTIVE\|INACTIVE`, `?search=` | Lists ADMIN, MANAGER, EMPLOYEE; excludes CUSTOMER-only users |
+| `GET` | `/api/admin/staff/:staffId` | — | Staff resource only; CUSTOMER → **404** |
+| `POST` | `/api/admin/staff` | `fullName`, `email`, `password`, `role` (`MANAGER`\|`EMPLOYEE`), `branchIds[]` | Transactional user + role + `staff_branch_assignments` |
+| `PUT` | `/api/admin/staff/:staffId` | `fullName`, `email` optional | **No** password, role, or branch changes |
+| `PATCH` | `/api/admin/staff/:staffId/status` | `{ "status": "ACTIVE" \| "INACTIVE" }` | API `INACTIVE` → DB `DISABLED` |
+| `PUT` | `/api/admin/staff/:staffId/branches` | `{ "branchIds": [...] }` | **Replaces** full assignment set; MANAGER/EMPLOYEE only |
+
+Development tenant header: **`X-Organization-Slug: dan-cafe`** (production: hostname resolution unchanged). Never accept `organizationId` / slug from JSON body for tenant selection.
+
+### 26.3 Business rules
+
+- **Roles on create:** `MANAGER` or `EMPLOYEE` only — reject `ADMIN`, `CUSTOMER`, unknown strings (Joi + service).
+- **Branches:** At least one UUID branch required on create and on branch replace for MANAGER/EMPLOYEE; all IDs must exist in the **current organization** DB. Assignments use **`staff_branch_assignments`** only (no `branchId` on `users`).
+- **Password:** Hashed with existing staff auth **`hashPassword`** (bcrypt); **never** returned in API responses (`password`, `passwordHash` omitted).
+- **Duplicate email:** **409** `STAFF_EMAIL_ALREADY_EXISTS` (safe conflict message).
+- **Privilege escalation:** No role change via `PUT` profile or branch endpoint; no `PATCH .../role` in V1.
+- **ADMIN branch PUT:** Rejected — organization admins are not branch-assigned through this API.
+
+### 26.4 Status and sessions
+
+| Mechanism | Behavior |
+|-----------|----------|
+| **Staff login** | Non-`ACTIVE` users (including `DISABLED`) cannot log in (`staffLogin.service`). |
+| **Refresh** | Password refresh path re-validates staff session (`assertStaffSessionUser`). |
+| **Access JWT alone** | `orgAccessJwtMiddleware` verifies signature + tenant match only — **does not** re-read user status. |
+| **Staff/admin protected routes** | Any route using **`requireStaffMiddleware`** / **`requireOrganizationAdminMiddleware`** / **`requireRoleMiddleware`** reloads the user from DB and denies **`DISABLED`** with **403** `AUTH_ACCOUNT_DISABLED`. Admin staff management uses this chain, so **inactive staff cannot call `/api/admin/staff*`** even with a not-yet-expired access token. |
+
+Customer JWT routes that only use `orgAccessJwtMiddleware` without a session reload are unchanged by this feature.
+
+### 26.5 Errors (representative)
+
+`STAFF_EMAIL_ALREADY_EXISTS`, `STAFF_NOT_FOUND`, `STAFF_INVALID_ROLE`, `STAFF_BRANCH_REQUIRED`, `STAFF_BRANCH_NOT_FOUND`, `STAFF_FORBIDDEN`, plus `VALIDATION_ERROR`, `AUTH_*` from middleware.
+
+### 26.6 Swagger & tests
+
+- OpenAPI **v1.11.0** — tag **`AdminStaff`**, bearer + organization slug header documented.
+- Automated tests: `src/modules/staff/staff.service.test.ts`, `src/schema/staff/staff.schema.test.ts` (RBAC, tenant branches, no password leak, CUSTOMER exclusion).
+
+### 26.7 Database
+
+**No migration** — uses existing `users`, `roles`, `user_roles`, `staff_branch_assignments`, `branches`.
+
+---
+
+*End of master technical documentation (v1.22.0 — STAFF-1).*
