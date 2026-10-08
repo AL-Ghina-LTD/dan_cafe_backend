@@ -1,0 +1,63 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Dan Cafe Platform Super Admin API",
+    "description": "Platform / SaaS owner APIs (organizations, provisioning, subscriptions). Separate from organization ADMIN. Only documented endpoints that exist today are included.",
+    "version": "1.13.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3001",
+      "description": "Local development (npm run dev)"
+    },
+    {
+      "url": "http://localhost:3000",
+      "description": "Docker API (docker compose up)"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Service availability"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "operationId": "healthCheck",
+        "summary": "Verify the API is up",
+        "responses": {
+          "200": {
+            "description": "Server is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Server is running"
+          }
+        }
+      }
+    }
+  }
+}

@@ -4,7 +4,7 @@
 
 **Last updated:** 2026-10-06  
 **Repository:** `dan_cafe_backend`  
-**Documentation version:** 1.22.0 (Admin staff management APIs — MANAGER/EMPLOYEE provisioning)
+**Documentation version:** 1.24.0 (Customer branch distance + nearest-first GET /api/branches)
 
 
 ---
@@ -441,9 +441,11 @@ See section 18.5 and 18.14. **Status:** IMPLEMENTED.
 
 ### 8.4 OpenAPI / Swagger UI
 
-- **Spec:** repo-root `swagger.json` (v1.3.0) — Health + CustomerAuth only.
-- **Local UI:** `http://localhost:3001/api-docs` when `npm run dev` is running.
-- Any route change **must** update `swagger.json` in the same change set.
+- **Master inventory:** `src/swagger/source/openapi.master.json` (OpenAPI **v1.12.0** — all implemented paths).
+- **Three surfaces** (see **§27**): Customer, ERP, Super Admin — selectable at **`http://localhost:3001/api-docs`** via **Select a definition**.
+- **Spec URLs:** `/api-docs/customer.json`, `/api-docs/erp.json`, `/api-docs/super-admin.json` (legacy `/api-docs.json` = Customer).
+- **Flutter codegen:** repo-root **`swagger.json`** — generated **Customer** contract (`npm run openapi:sync`).
+- Any route change **must** update the master spec + `surfacePathRegistry.ts`, then run **`npm run openapi:sync`**.
 
 ### 8.5 Customer auth — OTP request details (AUTH-3a **IMPLEMENTED**)
 
@@ -557,6 +559,8 @@ The following sections are **placeholders**. Expand each into full subsections (
 | 2026-10-04 | 1.3.2 | Step 2B: platform seed, Dan Cafe organization, �13.4, �14 open issues |
 | 2026-10-04 | 1.4.0 | Step 2C: tenant resolution design (�15), request flow, security, local/prod DB resolution |
 | 2026-10-04 | 1.4.1 | Domain-based production tenant resolution; proposed `organization_domains`; supersede prod header-primary model |
+| 2026-10-06 | 1.24.0 | BRANCH-3: optional `latitude`/`longitude` on GET /api/branches; Haversine `distanceKm`; nearest-first; **no coordinate persistence** |
+| 2026-10-06 | 1.23.0 | Multi-surface Swagger UI (Customer / ERP / Super Admin); master `openapi.master.json`; `swagger.json` = generated Customer spec; **no API/DB changes** |
 | 2026-10-06 | 1.22.0 | Admin staff management: `/api/admin/staff*` (ADMIN-only); MANAGER/EMPLOYEE create + branch assignments; Swagger v1.11.0; **no DB migration** |
 | 2026-10-06 | 1.21.1 | Final cleanup: removed duplicate controller parsing where Joi runs; staff login Joi; `sendControllerError` adoption; **no API/DB behavior change** |
 | 2026-10-06 | 1.21.0 | Architecture refactor: `controller/`, `modules/`, `schema/`, `middleware/`, `routes/{admin,customer}`; Joi HTTP validation; docs + Cursor rule updated; **no API URL or DB migration changes** |
@@ -3289,4 +3293,78 @@ Customer JWT routes that only use `orgAccessJwtMiddleware` without a session rel
 
 ---
 
-*End of master technical documentation (v1.22.0 — STAFF-1).*
+## 27. OpenAPI — Multi-surface Swagger (IMPLEMENTED)
+
+> **Scope:** Documentation organization only. **No** changes to HTTP URLs, controllers, services, auth, RBAC, tenant resolution, or database.
+
+### 27.1 Why separated
+
+As API count grows, Customer mobile, organization ERP, and platform Super Admin must **not** share one mixed Swagger document. Each audience gets a focused contract; **authorization remains backend RBAC** — Swagger grouping does not grant access.
+
+### 27.2 Surfaces
+
+| Surface | Users / client | Spec | Notes |
+|---------|----------------|------|-------|
+| **Customer** | Flutter customer app | `/api-docs/customer.json` | OTP auth, branches, menu; future cart/orders/loyalty |
+| **ERP** | Organization **ADMIN**, **MANAGER**, **EMPLOYEE** | `/api-docs/erp.json` | Staff login, admin branches/menu/staff; future operational modules |
+| **Super Admin** | **Platform** SaaS owner | `/api-docs/super-admin.json` | **Not** organization ADMIN; only platform routes that exist (today: health until platform APIs ship) |
+
+### 27.3 Shared documentation policy
+
+Endpoints used by multiple clients (e.g. **`POST /api/auth/token/refresh`**, **`POST /api/auth/logout`**) may appear in **both** Customer and ERP specs. Implementation is **single**; components are **pruned per surface** from the master document.
+
+### 27.4 Maintainer workflow
+
+1. Edit **`src/swagger/source/openapi.master.json`** when adding/changing routes.
+2. Assign each path in **`src/swagger/surfacePathRegistry.ts`**.
+3. Run **`npm run openapi:sync`** → updates `swagger/customer.openapi.json`, `swagger/erp.openapi.json`, `swagger/super-admin.openapi.json`, and root **`swagger.json`** (Customer).
+
+### 27.5 Swagger UI
+
+`src/swagger/swaggerUi.ts` mounts **`/api-docs`** with `swaggerOptions.urls` — dropdown labels **Customer**, **ERP**, **Super Admin** (same pattern as multi-spec Swagger UI / Gizra-style reference).
+
+Tests: `src/swagger/openApiSurfaces.test.ts`.
+
+---
+
+## 28. BRANCH-3 — Customer branch distance (IMPLEMENTED)
+
+> **Scope:** Customer **`GET /api/branches`** only. No new endpoints. No storage of customer GPS.
+
+### 28.1 Flutter flow
+
+1. App requests location permission and reads latitude/longitude.
+2. **`GET /api/branches?latitude=&longitude=`** returns ACTIVE branches with **`distanceKm`**, sorted **nearest first** (first item = suggested default pickup branch).
+3. Customer may **manually change** branch on the pickup screen.
+4. **`GET /api/branches/{branchId}/menu`** uses the selected branch (unchanged MENU-2 rules).
+
+If permission is denied or GPS unavailable, call **`GET /api/branches`** without coordinates — **legacy ordering** (`sortOrder`, `nameEn`, `createdAt`).
+
+### 28.2 Query validation (Joi)
+
+| Rule | Behavior |
+|------|----------|
+| Neither coordinate | Allowed — no distance fields |
+| Both latitude & longitude | Allowed — numbers in WGS84 ranges |
+| One without the other | **400** `VALIDATION_ERROR` |
+| Out of range | **400** |
+
+Schema: `listCustomerBranchesQuerySchema` in `src/schema/branches/branches.schema.ts`.
+
+### 28.3 Distance & sorting
+
+- **Haversine** great-circle distance via `src/utils/geo.utils.ts` (`haversineDistanceKm`, `roundDistanceKm` to 2 d.p.).
+- Branches with **invalid/missing** coordinates (runtime guard; DB requires decimals today) sort **after** geo-ranked branches with **`distanceKm: null`**.
+- Equal distances: **`sortOrder` → `nameEn` → `createdAt` → `id`**.
+
+### 28.4 Privacy
+
+Customer coordinates are **request-only** — not logged, not stored in PostgreSQL, not added to JWT or customer profile.
+
+### 28.5 OpenAPI
+
+Customer surface only (`openapi.master.json` v1.13.0). Run **`npm run openapi:sync`** after master edits.
+
+---
+
+*End of master technical documentation (v1.24.0 — BRANCH-3).*

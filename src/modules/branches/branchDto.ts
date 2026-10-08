@@ -29,9 +29,16 @@ export interface BranchPublic {
   openingHours: BranchOpeningHourPublic[];
 }
 
+/** Present on GET /api/branches when customer latitude/longitude query is supplied. */
+export type BranchPublicWithDistance = BranchPublic & {
+  distanceKm: number | null;
+};
+
 function decimalToNumber(value: { toNumber(): number }): number {
   return value.toNumber();
 }
+
+export { decimalToNumber };
 
 /** Formats Prisma/pg TIME as HH:mm:ss (UTC clock fields on 1970-01-01 Date). */
 export function formatBranchLocalTime(value: Date | null): string | null {

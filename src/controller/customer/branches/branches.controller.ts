@@ -4,6 +4,7 @@ import { getCustomerBranchMenu } from '../../../modules/menu/customer/getBranchM
 import { sendControllerError } from '../../../middleware/error/controllerError';
 import { getActiveBranchById } from '../../../modules/branches/getBranch.service';
 import { listActiveBranches } from '../../../modules/branches/listBranches.service';
+import type { ListCustomerBranchesQuery } from '../../../schema/branches/branches.schema';
 
 function requireTenant(req: Request, res: Response): boolean {
   if (!req.tenant) {
@@ -23,20 +24,22 @@ export async function getBranches(req: Request, res: Response): Promise<void> {
   }
 
   try {
+    const query = req.query as ListCustomerBranchesQuery;
+    const customerLocation =
+      query.latitude !== undefined && query.longitude !== undefined
+        ? { latitude: query.latitude, longitude: query.longitude }
+        : undefined;
+
     const result = await listActiveBranches({
       organizationPrisma: req.tenant!.organizationPrisma,
+      customerLocation,
     });
     res.status(200).json({
       success: true,
       data: result,
     });
   } catch (error) {
-    console.error('getBranches failed:', error);
-    res.status(500).json({
-      success: false,
-      error: 'INTERNAL_ERROR',
-      message: 'An unexpected error occurred',
-    });
+    sendControllerError(error, res, 'getBranches');
   }
 }
 

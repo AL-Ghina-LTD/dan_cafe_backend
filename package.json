@@ -4,7 +4,9 @@
   "description": "",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && npm run openapi:sync && npm run openapi:copy-master",
+    "openapi:sync": "ts-node src/swagger/syncOpenApiArtifacts.ts",
+    "openapi:copy-master": "mkdir -p dist/swagger/source && cp src/swagger/source/openapi.master.json dist/swagger/source/openapi.master.json",
     "start": "node dist/index.js",
     "predev": "npm run prisma:generate",
     "dev": "nodemon --watch src --ext ts --exec ts-node src/index.ts",

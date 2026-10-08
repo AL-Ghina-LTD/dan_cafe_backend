@@ -162,6 +162,29 @@ export const patchBranchStatusBodySchema = Joi.object({
     .messages({ 'any.only': 'status must be ACTIVE or INACTIVE' }),
 });
 
+export type ListCustomerBranchesQuery = {
+  latitude?: number;
+  longitude?: number;
+};
+
+export const listCustomerBranchesQuerySchema = Joi.object<ListCustomerBranchesQuery>({
+  latitude: Joi.number().min(-90).max(90).messages({
+    'number.base': 'latitude must be a number',
+    'number.min': 'latitude must be greater than or equal to -90',
+    'number.max': 'latitude must be less than or equal to 90',
+  }),
+  longitude: Joi.number().min(-180).max(180).messages({
+    'number.base': 'longitude must be a number',
+    'number.min': 'longitude must be greater than or equal to -180',
+    'number.max': 'longitude must be less than or equal to 180',
+  }),
+})
+  .and('latitude', 'longitude')
+  .messages({
+    'object.and': 'latitude and longitude must be provided together',
+  })
+  .unknown(true);
+
 export function parseCreateBranchBody(body: unknown): CreateBranchPayload {
   if (typeof body !== 'object' || body === null) {
     throw new BranchError('VALIDATION_ERROR', 400, 'Request body is required');

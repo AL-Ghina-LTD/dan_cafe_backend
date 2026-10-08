@@ -1,0 +1,1395 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Dan Cafe Customer API",
+    "description": "Customer mobile application (Flutter). Phone OTP authentication, branches, and branch menu. Tenant: production API hostname; local dev: X-Organization-Slug header.",
+    "version": "1.13.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3001",
+      "description": "Local development (npm run dev)"
+    },
+    {
+      "url": "http://localhost:3000",
+      "description": "Docker API (docker compose up)"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Service availability"
+    },
+    {
+      "name": "CustomerAuth",
+      "description": "Phone OTP registration and login (tenant-scoped)"
+    },
+    {
+      "name": "Branches",
+      "description": "Customer branch discovery (tenant-scoped)"
+    },
+    {
+      "name": "StaffAuth",
+      "description": "Organization staff/admin email + password (tenant-scoped; shared React portal)"
+    }
+  ],
+  "paths": {
+    "/api/auth/customer/otp/request": {
+      "post": {
+        "tags": [
+          "CustomerAuth"
+        ],
+        "operationId": "requestCustomerOtp",
+        "summary": "Request SMS OTP for customer login or registration",
+        "description": "Creates a LOGIN-purpose OTP challenge for the resolved organization. Requires tenant context.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerOtpRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OTP challenge created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOtpRequestSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or invalid phone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit or resend cooldown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SMS delivery unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/customer/otp/verify": {
+      "post": {
+        "tags": [
+          "CustomerAuth"
+        ],
+        "operationId": "verifyCustomerOtp",
+        "summary": "Verify OTP and complete registration or login",
+        "description": "Validates the OTP challenge, creates or updates the customer user, and returns organization-bound access and refresh tokens.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerOtpVerifyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authentication successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOtpVerifySuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation, expired, or already used OTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid OTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account disabled, locked, or not eligible for customer access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Challenge not found in this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Phone registration conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Maximum OTP attempts exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or configuration error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "CustomerAuth"
+        ],
+        "operationId": "logoutAuthSession",
+        "summary": "Log out current customer session",
+        "description": "Revokes the refresh-token family for the presented refresh token (current device/session only). Requires Bearer access token and refresh token body.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRefreshBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Logged out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthLogoutSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid access or refresh token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session mismatch or account not eligible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "CustomerAuth"
+        ],
+        "operationId": "getAuthMe",
+        "summary": "Get authenticated customer profile",
+        "description": "Returns the current customer profile and roles from the organization database. Requires valid organization access JWT.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current customer profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMeSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tenant mismatch or account not eligible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/token/refresh": {
+      "post": {
+        "tags": [
+          "CustomerAuth",
+          "StaffAuth"
+        ],
+        "operationId": "refreshAccessToken",
+        "summary": "Rotate refresh token and issue a new access token",
+        "description": "Validates the refresh token in the current organization database (OTP or PASSWORD auth_method), rotates it, and returns new access and refresh tokens. Requires tenant context.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRefreshBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tokens refreshed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenRefreshSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid, expired, revoked, or reused refresh token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Account not eligible for session (customer or staff rules by auth_method)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or configuration error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches": {
+      "get": {
+        "tags": [
+          "Branches"
+        ],
+        "operationId": "listBranches",
+        "summary": "List active branches for pickup discovery",
+        "description": "Returns ACTIVE branches. Optional customer latitude/longitude (must be supplied together) adds distanceKm and sorts nearest-first. Branches without usable coordinates appear last with distanceKm null. Without coordinates, legacy sortOrder/nameEn ordering is preserved. Customer coordinates are not stored.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            },
+            "description": "Customer WGS84 latitude; required together with longitude"
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "description": "Customer WGS84 longitude; required together with latitude"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active branches with opening hours (distanceKm when location query provided)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchListSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid coordinate query (single coordinate or out of range)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches/{branchId}/menu": {
+      "get": {
+        "tags": [
+          "Branches"
+        ],
+        "operationId": "getBranchMenu",
+        "summary": "Customer branch menu (offered + available products only)",
+        "description": "Requires ACTIVE branch. Products must have branch_products row, isAvailable=true, active master product and category. Uses master price (Decimal as string).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Menu grouped by category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerBranchMenuSuccess"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Branch not found or inactive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches/{id}": {
+      "get": {
+        "tags": [
+          "Branches"
+        ],
+        "operationId": "getBranchById",
+        "summary": "Get an active branch by id",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Branch details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchDetailSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid branch id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Branch not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "operationId": "healthCheck",
+        "summary": "Verify the API is up",
+        "responses": {
+          "200": {
+            "description": "Server is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Server is running"
+          }
+        }
+      },
+      "AuthErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "example": "AUTH_OTP_INVALID"
+          },
+          "message": {
+            "type": "string",
+            "example": "Invalid verification code"
+          },
+          "retryAfter": {
+            "type": "integer",
+            "description": "Present on some rate-limit responses (OTP request)",
+            "example": 45
+          }
+        }
+      },
+      "CustomerOtpRequestBody": {
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "E.164 or national mobile number",
+            "example": "+966501234567"
+          }
+        }
+      },
+      "CustomerOtpRequestData": {
+        "type": "object",
+        "required": [
+          "challengeId",
+          "expiresIn",
+          "retryAfter"
+        ],
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "description": "Challenge TTL in seconds",
+            "example": 300
+          },
+          "retryAfter": {
+            "type": "integer",
+            "description": "Minimum seconds before another request for the same phone",
+            "example": 60
+          },
+          "devOtp": {
+            "type": "string",
+            "description": "Development only when OTP_DEV_MODE is enabled",
+            "example": "123456"
+          }
+        }
+      },
+      "CustomerOtpRequestSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "OTP generated successfully"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerOtpRequestData"
+          }
+        }
+      },
+      "CustomerOtpVerifyBody": {
+        "type": "object",
+        "required": [
+          "challengeId",
+          "otp"
+        ],
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "otp": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "example": "123456"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Optional; if sent must match the challenge phone",
+            "example": "+966501234567"
+          }
+        }
+      },
+      "OrganizationUserStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING_VERIFICATION",
+          "ACTIVE",
+          "DISABLED",
+          "LOCKED"
+        ]
+      },
+      "CustomerPublicUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phoneE164": {
+            "type": "string",
+            "nullable": true,
+            "example": "+966501234567"
+          },
+          "fullName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrganizationUserStatus"
+          }
+        }
+      },
+      "CustomerOtpVerifyData": {
+        "type": "object",
+        "required": [
+          "flow",
+          "user",
+          "roles",
+          "accessToken",
+          "refreshToken",
+          "accessTokenExpiresIn"
+        ],
+        "properties": {
+          "flow": {
+            "type": "string",
+            "enum": [
+              "registration",
+              "login"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/CustomerPublicUser"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "CUSTOMER"
+            ]
+          },
+          "accessToken": {
+            "type": "string",
+            "description": "Organization-bound JWT (15 minute default TTL)"
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token (store securely on device)"
+          },
+          "accessTokenExpiresIn": {
+            "type": "integer",
+            "example": 900
+          }
+        }
+      },
+      "CustomerOtpVerifySuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Authentication successful"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerOtpVerifyData"
+          }
+        }
+      },
+      "TokenRefreshBody": {
+        "type": "object",
+        "required": [
+          "refreshToken"
+        ],
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token from OTP verify or prior refresh"
+          }
+        }
+      },
+      "TokenRefreshData": {
+        "type": "object",
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "accessTokenExpiresIn"
+        ],
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "Organization-bound JWT (15 minute default TTL)"
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "New opaque refresh token (replace stored token)"
+          },
+          "accessTokenExpiresIn": {
+            "type": "integer",
+            "example": 900
+          }
+        }
+      },
+      "TokenRefreshSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Token refreshed successfully"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TokenRefreshData"
+          }
+        }
+      },
+      "CustomerMeUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phoneE164": {
+            "type": "string",
+            "nullable": true
+          },
+          "fullName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrganizationUserStatus"
+          },
+          "phoneVerifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "AuthMeData": {
+        "type": "object",
+        "required": [
+          "user",
+          "roles"
+        ],
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/CustomerMeUser"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "CUSTOMER"
+            ]
+          }
+        }
+      },
+      "AuthMeSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AuthMeData"
+          }
+        }
+      },
+      "AuthLogoutSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Logged out successfully"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "loggedOut"
+            ],
+            "properties": {
+              "loggedOut": {
+                "type": "boolean",
+                "example": true
+              }
+            }
+          }
+        }
+      },
+      "BranchErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "example": "BRANCH_NOT_FOUND"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "BranchStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "INACTIVE"
+        ]
+      },
+      "BranchOpeningHour": {
+        "type": "object",
+        "required": [
+          "dayOfWeek",
+          "isClosed"
+        ],
+        "properties": {
+          "dayOfWeek": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6,
+            "description": "0=Sunday through 6=Saturday"
+          },
+          "isClosed": {
+            "type": "boolean"
+          },
+          "openTime": {
+            "type": "string",
+            "nullable": true,
+            "example": "08:00:00"
+          },
+          "closeTime": {
+            "type": "string",
+            "nullable": true,
+            "example": "22:00:00"
+          }
+        }
+      },
+      "Branch": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "nameEn",
+          "nameAr",
+          "addressEn",
+          "addressAr",
+          "cityEn",
+          "cityAr",
+          "latitude",
+          "longitude",
+          "timezone",
+          "status",
+          "isPickupEnabled",
+          "sortOrder",
+          "openingHours"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true
+          },
+          "addressEn": {
+            "type": "string"
+          },
+          "addressAr": {
+            "type": "string"
+          },
+          "cityEn": {
+            "type": "string"
+          },
+          "cityAr": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Riyadh"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BranchStatus"
+          },
+          "isPickupEnabled": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "openingHours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchOpeningHour"
+            }
+          },
+          "distanceKm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Present when latitude/longitude query is supplied: distance from customer in km (2 d.p.). null if branch has no usable coordinates."
+          }
+        }
+      },
+      "BranchListData": {
+        "type": "object",
+        "required": [
+          "branches"
+        ],
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Branch"
+            }
+          }
+        }
+      },
+      "BranchListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BranchListData"
+          }
+        }
+      },
+      "BranchDetailData": {
+        "type": "object",
+        "required": [
+          "branch"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/Branch"
+          }
+        }
+      },
+      "BranchDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BranchDetailData"
+          }
+        }
+      },
+      "CustomerMenuProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "nameEn",
+          "nameAr",
+          "price",
+          "isAvailable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "descriptionAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "price": {
+            "type": "string",
+            "example": "18.00"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CustomerMenuCategory": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "nameEn",
+          "nameAr",
+          "products"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerMenuProduct"
+            }
+          }
+        }
+      },
+      "CustomerBranchMenuData": {
+        "type": "object",
+        "required": [
+          "branch",
+          "categories"
+        ],
+        "properties": {
+          "branch": {
+            "type": "object",
+            "required": [
+              "id",
+              "code",
+              "nameEn",
+              "nameAr"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "code": {
+                "type": "string"
+              },
+              "nameEn": {
+                "type": "string"
+              },
+              "nameAr": {
+                "type": "string"
+              }
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerMenuCategory"
+            }
+          }
+        }
+      },
+      "CustomerBranchMenuSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerBranchMenuData"
+          }
+        }
+      }
+    },
+    "parameters": {
+      "OrganizationSlugHeader": {
+        "name": "X-Organization-Slug",
+        "in": "header",
+        "required": false,
+        "description": "Local development tenant selector (e.g. dan-cafe). Production resolves tenant from API hostname.",
+        "schema": {
+          "type": "string",
+          "example": "dan-cafe"
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Organization access JWT from OTP verify or token refresh"
+      }
+    }
+  }
+}

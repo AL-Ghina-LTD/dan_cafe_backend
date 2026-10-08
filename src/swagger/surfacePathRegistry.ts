@@ -1,0 +1,51 @@
+/** Which OpenAPI paths appear in each Swagger surface (documentation only). */
+
+export type SwaggerSurfaceId = 'customer' | 'erp' | 'superAdmin';
+
+/** Every path in the master spec must be listed on at least one surface. */
+export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]> = {
+  '/api/health': ['customer', 'erp', 'superAdmin'],
+
+  '/api/auth/customer/otp/request': ['customer'],
+  '/api/auth/customer/otp/verify': ['customer'],
+  '/api/auth/me': ['customer'],
+  '/api/auth/token/refresh': ['customer', 'erp'],
+  '/api/auth/logout': ['customer', 'erp'],
+
+  '/api/branches': ['customer'],
+  '/api/branches/{id}': ['customer'],
+  '/api/branches/{branchId}/menu': ['customer'],
+
+  '/api/auth/staff/login': ['erp'],
+  '/api/auth/staff/me': ['erp'],
+
+  '/api/admin/branches': ['erp'],
+  '/api/admin/branches/{id}': ['erp'],
+  '/api/admin/branches/{id}/status': ['erp'],
+  '/api/admin/branches/{branchId}/products': ['erp'],
+  '/api/admin/branches/{branchId}/products/{productId}': ['erp'],
+
+  '/api/admin/categories': ['erp'],
+  '/api/admin/categories/{id}': ['erp'],
+  '/api/admin/categories/{id}/status': ['erp'],
+
+  '/api/admin/products': ['erp'],
+  '/api/admin/products/{id}': ['erp'],
+  '/api/admin/products/{id}/status': ['erp'],
+
+  '/api/admin/staff': ['erp'],
+  '/api/admin/staff/{staffId}': ['erp'],
+  '/api/admin/staff/{staffId}/status': ['erp'],
+  '/api/admin/staff/{staffId}/branches': ['erp'],
+};
+
+export function pathsForSurface(surface: SwaggerSurfaceId): string[] {
+  return Object.entries(MASTER_PATH_ASSIGNMENTS)
+    .filter(([, surfaces]) => surfaces.includes(surface))
+    .map(([pathKey]) => pathKey)
+    .sort();
+}
+
+export function surfacesForPath(pathKey: string): readonly SwaggerSurfaceId[] {
+  return MASTER_PATH_ASSIGNMENTS[pathKey] ?? [];
+}
