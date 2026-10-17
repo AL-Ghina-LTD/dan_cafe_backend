@@ -1,4 +1,4 @@
-// Platform database schema (tenancy control plane ù no org business data)
+// Platform database schema (tenancy control plane - no org business data)
 
 generator client {
   provider = "prisma-client-js"
