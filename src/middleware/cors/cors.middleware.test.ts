@@ -15,7 +15,11 @@ describe('createCorsOptions', () => {
     process.env.CORS_ALLOWED_ORIGINS = 'http://localhost:5173,https://app.example.com';
 
     const options = createCorsOptions();
-    assert.deepEqual(options.origin, ['http://localhost:5173', 'https://app.example.com']);
+    assert.deepEqual(options.origin, [
+      'https://dane-cafe.web.app',
+      'http://localhost:5173',
+      'https://app.example.com',
+    ]);
   });
 
   it('allows localhost origins in development when unset', () => {
@@ -35,11 +39,14 @@ describe('createCorsOptions', () => {
     });
   });
 
-  it('denies unknown origins in production when unset', () => {
+  it('allows built-in ERP origins in production when unset', () => {
     process.env.NODE_ENV = 'production';
     delete process.env.CORS_ALLOWED_ORIGINS;
 
     const options = createCorsOptions();
-    assert.equal(options.origin, false);
+    assert.deepEqual(options.origin, [
+      'https://dane-cafe.web.app',
+      'http://localhost:5173',
+    ]);
   });
 });

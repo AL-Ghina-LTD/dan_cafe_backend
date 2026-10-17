@@ -8,6 +8,16 @@ const DEFAULT_ALLOWED_HEADERS = [
   'ngrok-skip-browser-warning',
 ] as const;
 
+/** Always permitted browser origins (ERP on Firebase + local Vite). */
+const BUILT_IN_ALLOWED_ORIGINS = [
+  'https://dane-cafe.web.app',
+  'http://localhost:5173',
+] as const;
+
+function mergeAllowedOrigins(explicit: string[]): string[] {
+  return [...new Set([...BUILT_IN_ALLOWED_ORIGINS, ...explicit])];
+}
+
 function parseAllowedOrigins(raw: string | undefined): string[] {
   if (!raw?.trim()) {
     return [];
@@ -53,7 +63,7 @@ export function createCorsOptions(): CorsOptions {
   };
 
   if (explicitOrigins.length > 0) {
-    options.origin = explicitOrigins;
+    options.origin = mergeAllowedOrigins(explicitOrigins);
     return options;
   }
 
@@ -72,7 +82,7 @@ export function createCorsOptions(): CorsOptions {
     return options;
   }
 
-  options.origin = false;
+  options.origin = [...BUILT_IN_ALLOWED_ORIGINS];
   return options;
 }
 
