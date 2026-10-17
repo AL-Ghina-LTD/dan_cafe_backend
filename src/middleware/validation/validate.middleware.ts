@@ -4,6 +4,8 @@ import type { ObjectSchema } from 'joi';
 import { AuthError } from '../../modules/auth/errors';
 import { BranchError } from '../../modules/branches/errors';
 import { MenuError } from '../../modules/menu/errors';
+import { OrderError } from '../../modules/orders/errors';
+import { StockError } from '../../modules/stock/errors';
 import { StaffError } from '../../modules/staff/errors';
 import { throwFromJoiError, type ValidationDomain } from './joiDomainError';
 
@@ -18,6 +20,8 @@ function mapDomainError(error: unknown, res: Response): boolean {
     error instanceof BranchError ||
     error instanceof MenuError ||
     error instanceof StaffError ||
+    error instanceof OrderError ||
+    error instanceof StockError ||
     error instanceof AuthError
   ) {
     const body: Record<string, unknown> = {

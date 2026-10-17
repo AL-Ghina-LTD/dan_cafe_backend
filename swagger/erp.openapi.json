@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe ERP API",
     "description": "Organization operational portal for ADMIN, MANAGER, and EMPLOYEE (email + password). Includes staff auth, branch/menu administration, and staff provisioning. Not the platform Super Admin.",
-    "version": "1.13.0"
+    "version": "1.16.0"
   },
   "servers": [
     {
@@ -47,6 +47,14 @@
     {
       "name": "AdminStaff",
       "description": "Organization staff provisioning (ADMIN only; MANAGER/EMPLOYEE)"
+    },
+    {
+      "name": "AdminOrders",
+      "description": "Staff order visibility (ADMIN org-wide; MANAGER/EMPLOYEE assigned branches)"
+    },
+    {
+      "name": "AdminBranchStock",
+      "description": "Per-branch sellable product quantities (ADMIN/MANAGER write; EMPLOYEE read-only)"
     }
   ],
   "paths": {
@@ -244,6 +252,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BranchProductItemSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/branches/{branchId}/stock": {
+      "get": {
+        "tags": [
+          "AdminBranchStock"
+        ],
+        "operationId": "listAdminBranchStock",
+        "summary": "List sellable stock quantities for offered products",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Branch stock list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchStockListSuccess"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/branches/{branchId}/stock/{productId}": {
+      "put": {
+        "tags": [
+          "AdminBranchStock"
+        ],
+        "operationId": "setAdminBranchProductStock",
+        "summary": "Set absolute sellable stock quantity for an offered product",
+        "description": "Sets current quantity (not a delta). ADMIN any branch; MANAGER assigned branches only; EMPLOYEE forbidden.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBranchProductStockBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated stock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchProductStockSetSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or not offered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockErrorResponse"
                 }
               }
             }
@@ -563,6 +701,355 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CategoryDetailSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders": {
+      "get": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "listAdminOrders",
+        "summary": "List orders (branch-scoped for MANAGER/EMPLOYEE)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CONFIRMED",
+                "PREPARING",
+                "READY",
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "paymentStatus",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UNPAID",
+                "PENDING",
+                "PAID",
+                "FAILED",
+                "REFUNDED"
+              ]
+            }
+          },
+          {
+            "name": "orderNumber",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderListSuccess"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden branch scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders/{orderId}": {
+      "get": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "getAdminOrderById",
+        "summary": "Get order detail",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailSuccess"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders/{orderId}/accept": {
+      "post": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "postAdminOrderAccept",
+        "summary": "Accept order (branch intake; ADMIN/MANAGER/EMPLOYEE branch scope)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders/{orderId}/cancellation-request/approve": {
+      "post": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "postAdminOrderCancellationApprove",
+        "summary": "Approve customer cancellation request (ADMIN/MANAGER branch scope)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancellationReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancellation approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders/{orderId}/cancellation-request/reject": {
+      "post": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "postAdminOrderCancellationReject",
+        "summary": "Reject customer cancellation request (ADMIN/MANAGER branch scope)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancellationReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancellation rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders/{orderId}/decline": {
+      "post": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "postAdminOrderDecline",
+        "summary": "Decline order and restore stock once (no fake refund in dev auto-PAID)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineOrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order declined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailSuccess"
                 }
               }
             }
@@ -2930,6 +3417,584 @@
           },
           "data": {
             "$ref": "#/components/schemas/StaffDetailData"
+          }
+        }
+      },
+      "StockErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SetBranchProductStockBody": {
+        "type": "object",
+        "required": [
+          "quantity"
+        ],
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999
+          }
+        }
+      },
+      "BranchStockItem": {
+        "type": "object",
+        "required": [
+          "productId",
+          "productCode",
+          "productNameEn",
+          "productNameAr",
+          "productIsActive",
+          "isOffered",
+          "isAvailable",
+          "quantity"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": "string"
+          },
+          "productNameEn": {
+            "type": "string"
+          },
+          "productNameAr": {
+            "type": "string"
+          },
+          "productIsActive": {
+            "type": "boolean"
+          },
+          "isOffered": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "isAvailable": {
+            "type": "boolean"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "BranchStockListData": {
+        "type": "object",
+        "required": [
+          "branchId",
+          "items"
+        ],
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchStockItem"
+            }
+          }
+        }
+      },
+      "BranchStockListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BranchStockListData"
+          }
+        }
+      },
+      "BranchProductStockSetData": {
+        "type": "object",
+        "required": [
+          "branchId",
+          "productId",
+          "quantity"
+        ],
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer"
+          }
+        }
+      },
+      "BranchProductStockSetSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BranchProductStockSetData"
+          }
+        }
+      },
+      "OrderErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderItemPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "productCode",
+          "productNameEn",
+          "productNameAr",
+          "unitPrice",
+          "quantity",
+          "lineTotal",
+          "sortOrder"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": "string"
+          },
+          "productNameEn": {
+            "type": "string"
+          },
+          "productNameAr": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "18.00"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "lineTotal": {
+            "type": "string",
+            "example": "36.00"
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        }
+      },
+      "OrderStatusEventPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "toStatus",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actorRoleKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderNumber",
+          "branchId",
+          "status",
+          "paymentStatus",
+          "branchAcceptanceStatus",
+          "currencyCode",
+          "subtotal",
+          "total",
+          "pickupAt",
+          "branchTimezone",
+          "branchCode",
+          "branchNameEn",
+          "branchNameAr",
+          "createdAt",
+          "updatedAt",
+          "items",
+          "statusEvents"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "example": "DC-261014-000001"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "branchAcceptanceStatus": {
+            "type": "string"
+          },
+          "branchResponseDeadlineAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "branchAcceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "branchDeclinedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "branchResponseMissedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string",
+            "example": "SAR"
+          },
+          "subtotal": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "pickupAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "branchTimezone": {
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchNameEn": {
+            "type": "string"
+          },
+          "branchNameAr": {
+            "type": "string"
+          },
+          "customerNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemPublic"
+            }
+          },
+          "statusEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusEventPublic"
+            }
+          }
+        }
+      },
+      "OrderSummaryPublic": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderPublic"
+          },
+          {
+            "type": "object",
+            "required": [
+              "itemCount"
+            ],
+            "properties": {
+              "itemCount": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "statusEvents": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        ]
+      },
+      "DeclineOrderBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        }
+      },
+      "CancellationReviewBody": {
+        "type": "object",
+        "properties": {
+          "reviewNote": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        }
+      },
+      "OrderCancellationRequestPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "requestedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "requestedReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "OrderCancellationRequestAdminPublic": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderCancellationRequestPublic"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "reviewNote": {
+                "type": "string",
+                "nullable": true
+              },
+              "reviewedByUserId": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              }
+            }
+          }
+        ]
+      },
+      "AdminOrderPublic": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderPublic"
+          },
+          {
+            "type": "object",
+            "required": [
+              "canAccept",
+              "canDecline",
+              "canApproveCancellation",
+              "canRejectCancellation"
+            ],
+            "properties": {
+              "cancellationRequest": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderCancellationRequestAdminPublic"
+                  }
+                ]
+              },
+              "canAccept": {
+                "type": "boolean"
+              },
+              "canDecline": {
+                "type": "boolean"
+              },
+              "canApproveCancellation": {
+                "type": "boolean"
+              },
+              "canRejectCancellation": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "AdminOrderDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminOrderPublic"
+          }
+        }
+      },
+      "CustomerOrderListData": {
+        "type": "object",
+        "required": [
+          "orders",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderSummaryPublic"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "AdminOrderListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerOrderListData"
           }
         }
       }

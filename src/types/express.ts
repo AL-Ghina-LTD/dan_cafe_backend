@@ -10,6 +10,8 @@ declare global {
       /** Set by orgAccessJwtMiddleware after valid organization access JWT. */
       orgAccessAuth?: OrgAccessAuthContext;
       staffAuth?: StaffAuthorizationContext;
+      /** Set by requireCustomerMiddleware after DB-validated CUSTOMER session. */
+      customerAuth?: { userId: string };
     }
   }
 }

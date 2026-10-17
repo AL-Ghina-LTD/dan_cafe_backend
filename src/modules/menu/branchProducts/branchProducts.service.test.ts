@@ -126,11 +126,20 @@ describe('upsertAdminBranchProduct', () => {
       },
       branchProduct: {
         findUnique: async () => null,
-        upsert: async () => ({
-          isAvailable: true,
-          product: productRow,
-        }),
       },
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          branchProduct: {
+            upsert: async () => ({
+              id: 'bp-id',
+              isAvailable: true,
+              product: productRow,
+            }),
+          },
+          branchProductStock: {
+            upsert: async () => ({}),
+          },
+        }),
     } as unknown as OrganizationPrismaClient;
 
     const item = await upsertAdminBranchProduct({
@@ -206,6 +215,7 @@ describe('getCustomerBranchMenu', () => {
         findMany: async () => [
           {
             isAvailable: true,
+            stock: { quantity: 5 },
             product: productRow,
           },
         ],
@@ -218,6 +228,7 @@ describe('getCustomerBranchMenu', () => {
     });
     assert.equal(menu.categories.length, 1);
     assert.equal(menu.categories[0]?.products[0]?.price, '18.00');
+    assert.equal(menu.categories[0]?.products[0]?.isInStock, true);
   });
 
   it('inactive branch returns not found', async () => {

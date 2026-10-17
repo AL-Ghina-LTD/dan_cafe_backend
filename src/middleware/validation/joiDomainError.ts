@@ -3,9 +3,11 @@ import type { ValidationError as JoiValidationError, ValidationErrorItem } from 
 import { AuthError, type AuthErrorCode } from '../../modules/auth/errors';
 import { BranchError, type BranchErrorCode } from '../../modules/branches/errors';
 import { MenuError, type MenuErrorCode } from '../../modules/menu/errors';
+import { OrderError, type OrderErrorCode } from '../../modules/orders/errors';
+import { StockError, type StockErrorCode } from '../../modules/stock/errors';
 import { StaffError, type StaffErrorCode } from '../../modules/staff/errors';
 
-export type ValidationDomain = 'auth' | 'branch' | 'menu' | 'staff';
+export type ValidationDomain = 'auth' | 'branch' | 'menu' | 'orders' | 'staff' | 'stock';
 
 function messageFromDetail(detail: ValidationErrorItem): string {
   if (detail.type === 'object.min' && detail.context?.limit === 1) {
@@ -68,6 +70,26 @@ export function throwFromJoiError(
     );
   }
 
+  if (domain === 'orders') {
+    throw new OrderError(
+      ((detail.context?.orderCode as OrderErrorCode | undefined) ??
+        (defaultCode as OrderErrorCode | undefined) ??
+        'ORDER_VALIDATION_ERROR') as OrderErrorCode,
+      400,
+      message,
+    );
+  }
+
+  if (domain === 'stock') {
+    throw new StockError(
+      ((detail.context?.stockCode as StockErrorCode | undefined) ??
+        (defaultCode as StockErrorCode | undefined) ??
+        'STOCK_VALIDATION_ERROR') as StockErrorCode,
+      400,
+      message,
+    );
+  }
+
   throw new AuthError(
     ((detail.context?.authCode as AuthErrorCode | undefined) ??
       (defaultCode as AuthErrorCode | undefined) ??
@@ -86,6 +108,12 @@ function throwGeneric(domain: ValidationDomain, code: string, message: string): 
   }
   if (domain === 'staff') {
     throw new StaffError(code as StaffErrorCode, 400, message);
+  }
+  if (domain === 'orders') {
+    throw new OrderError(code as OrderErrorCode, 400, message);
+  }
+  if (domain === 'stock') {
+    throw new StockError(code as StockErrorCode, 400, message);
   }
   throw new AuthError(code as AuthErrorCode, 400, message);
 }

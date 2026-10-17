@@ -49,7 +49,7 @@ export async function tenantResolverMiddleware(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  if (shouldSkipTenantMiddleware(req.path)) {
+  if (req.method === 'OPTIONS' || shouldSkipTenantMiddleware(req.path)) {
     next();
     return;
   }

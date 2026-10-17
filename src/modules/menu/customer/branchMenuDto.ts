@@ -16,7 +16,10 @@ export type CustomerMenuProduct = {
   descriptionAr: string | null;
   imageUrl: string | null;
   price: string;
+  /** Branch manual offering flag (independent of numeric stock). */
   isAvailable: boolean;
+  /** True when sellable stock quantity > 0 (exact quantity is not exposed). */
+  isInStock: boolean;
 };
 
 export type CustomerMenuCategory = {
@@ -52,6 +55,7 @@ type MenuProductRow = {
     createdAt: Date;
   };
   isAvailable: boolean;
+  stockQuantity: number;
 };
 
 export function buildCustomerBranchMenu(
@@ -82,6 +86,7 @@ export function buildCustomerBranchMenu(
       imageUrl: row.imageUrl,
       price: formatMoneyValue(row.price),
       isAvailable: row.isAvailable,
+      isInStock: row.isAvailable && row.stockQuantity > 0,
     });
   }
 

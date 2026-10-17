@@ -42,7 +42,9 @@ describe('OpenAPI multi-surface Swagger', () => {
     const paths = Object.keys(getSurfaceOpenApiDocument('customer').paths);
     assert.ok(paths.includes('/api/auth/customer/otp/request'));
     assert.ok(paths.includes('/api/branches/{branchId}/menu'));
+    assert.ok(paths.includes('/api/orders'));
     assert.ok(!paths.includes('/api/admin/staff'));
+    assert.ok(!paths.includes('/api/admin/orders'));
     assert.ok(!paths.includes('/api/auth/staff/login'));
   });
 
@@ -70,6 +72,8 @@ describe('OpenAPI multi-surface Swagger', () => {
     const paths = Object.keys(getSurfaceOpenApiDocument('erp').paths);
     assert.ok(paths.includes('/api/auth/staff/login'));
     assert.ok(paths.includes('/api/admin/staff'));
+    assert.ok(paths.includes('/api/admin/orders'));
+    assert.ok(!paths.includes('/api/orders'));
     assert.ok(!paths.includes('/api/auth/customer/otp/request'));
     assert.ok(!paths.includes('/api/auth/me'));
   });

@@ -32,6 +32,7 @@ export async function getCustomerBranchMenu(input: {
       },
     },
     include: {
+      stock: { select: { quantity: true } },
       product: {
         include: {
           category: {
@@ -59,6 +60,7 @@ export async function getCustomerBranchMenu(input: {
   const rows = offerings.map((row) => ({
     ...row.product,
     isAvailable: row.isAvailable,
+    stockQuantity: row.stock?.quantity ?? 0,
   }));
 
   return buildCustomerBranchMenu(branch, rows);

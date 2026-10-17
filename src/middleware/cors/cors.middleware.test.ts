@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+
+import { createCorsOptions } from './cors.middleware';
+
+const ORIGINAL_ENV = { ...process.env };
+
+afterEach(() => {
+  process.env = { ...ORIGINAL_ENV };
+});
+
+describe('createCorsOptions', () => {
+  it('uses explicit origins when CORS_ALLOWED_ORIGINS is set', () => {
+    process.env.NODE_ENV = 'development';
+    process.env.CORS_ALLOWED_ORIGINS = 'http://localhost:5173,https://app.example.com';
+
+    const options = createCorsOptions();
+    assert.deepEqual(options.origin, ['http://localhost:5173', 'https://app.example.com']);
+  });
+
+  it('allows localhost origins in development when unset', () => {
+    process.env.NODE_ENV = 'development';
+    delete process.env.CORS_ALLOWED_ORIGINS;
+
+    const options = createCorsOptions();
+    assert.equal(typeof options.origin, 'function');
+
+    const originFn = options.origin as (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => void;
+
+    originFn('http://localhost:5173', (_err, allowed) => {
+      assert.equal(allowed, true);
+    });
+  });
+
+  it('denies unknown origins in production when unset', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.CORS_ALLOWED_ORIGINS;
+
+    const options = createCorsOptions();
+    assert.equal(options.origin, false);
+  });
+});

@@ -2,12 +2,12 @@
 
 > **Maintainer rule:** Update this document whenever anything changes in APIs, database schema (Prisma models/migrations), business rules, authentication, environment variables, architecture decisions, modules, or important configuration. A new backend developer should be able to onboard from this file plus the codebase.
 
-**Last updated:** 2026-10-06  
+**Last updated:** 2026-10-14  
 **Repository:** `dan_cafe_backend`  
-**Documentation version:** 1.24.0 (Customer branch distance + nearest-first GET /api/branches)
+**Documentation version:** 1.29.0 (Orders Phase B — **implemented**)
 
 
----
+---------------
 
 ## Table of contents
 
@@ -43,6 +43,7 @@
     - [15.10 Client surfaces (mobile, web, Super Admin)](#1510-client-surfaces-mobile-web-super-admin)
     - [15.11 Future authentication APIs](#1511-future-authentication-apis)
     - [15.12 Superseded recommendations](#1512-superseded-recommendations)
+29. [ORDERS V1 — design + Phase A implementation](#29-orders-v1--finalized-design--implementation-plan)
 
 ---
 
@@ -412,8 +413,21 @@ If `migrate resolve` does not insert a history row, insert into `_prisma_migrati
 | AdminStaff | `GET/PUT` | `/api/admin/staff/:staffId` | **Required** + Bearer + **ADMIN** |
 | AdminStaff | `PATCH` | `/api/admin/staff/:staffId/status` | **Required** + Bearer + **ADMIN** |
 | AdminStaff | `PUT` | `/api/admin/staff/:staffId/branches` | **Required** + Bearer + **ADMIN** |
+| CustomerOrders | `POST` | `/api/orders` | **Required** + Bearer **CUSTOMER** + `Idempotency-Key` |
+| CustomerOrders | `GET` | `/api/orders` | **Required** + Bearer **CUSTOMER** |
+| CustomerOrders | `GET` | `/api/orders/:orderId` | **Required** + Bearer **CUSTOMER** (own orders only) |
+| AdminOrders | `GET` | `/api/admin/orders` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
+| AdminOrders | `GET` | `/api/admin/orders/:orderId` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
+| AdminBranchStock | `GET` | `/api/admin/branches/:branchId/stock` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
+| AdminBranchStock | `PUT` | `/api/admin/branches/:branchId/stock/:productId` | **Required** + Bearer **ADMIN/MANAGER** (branch scope) |
+| CustomerOrders | `POST` | `/api/orders/:orderId/cancel` | **Required** + Bearer **CUSTOMER** (own order; ≤3 min) |
+| CustomerOrders | `POST` | `/api/orders/:orderId/cancellation-request` | **Required** + Bearer **CUSTOMER** (own order; after 3 min) |
+| AdminOrders | `POST` | `/api/admin/orders/:orderId/accept` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
+| AdminOrders | `POST` | `/api/admin/orders/:orderId/decline` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
+| AdminOrders | `POST` | `/api/admin/orders/:orderId/cancellation-request/approve` | **Required** + Bearer **ADMIN/MANAGER** (branch scope) |
+| AdminOrders | `POST` | `/api/admin/orders/:orderId/cancellation-request/reject` | **Required** + Bearer **ADMIN/MANAGER** (branch scope) |
 
-See **§26** for staff management behavior, RBAC, and status semantics.
+See **§26** for staff management behavior, RBAC, and status semantics. See **§29–§31** for orders/stock.
 
 ### 8.1 `GET /api/health`
 
@@ -441,7 +455,7 @@ See section 18.5 and 18.14. **Status:** IMPLEMENTED.
 
 ### 8.4 OpenAPI / Swagger UI
 
-- **Master inventory:** `src/swagger/source/openapi.master.json` (OpenAPI **v1.12.0** — all implemented paths).
+- **Master inventory:** `src/swagger/source/openapi.master.json` (OpenAPI **v1.15.0** — all implemented paths).
 - **Three surfaces** (see **§27**): Customer, ERP, Super Admin — selectable at **`http://localhost:3001/api-docs`** via **Select a definition**.
 - **Spec URLs:** `/api-docs/customer.json`, `/api-docs/erp.json`, `/api-docs/super-admin.json` (legacy `/api-docs.json` = Customer).
 - **Flutter codegen:** repo-root **`swagger.json`** — generated **Customer** contract (`npm run openapi:sync`).
@@ -511,7 +525,13 @@ The following sections are **placeholders**. Expand each into full subsections (
 | 2026-10-04 | Master doc at `docs/TECHNICAL_DOCUMENTATION.md` | Onboarding and continuity |
 | 2026-10-04 | DB V1: database-per-org + platform control plane | Review before Prisma/migrations |
 | 2026-10-04 | Single `users` identity table (no separate Customer/Staff person tables) | One identity model per org |
-| 2026-10-04 | Money as integer minor units + `currency_code` | Avoid floating-point errors |
+| 2026-10-04 | Money as integer minor units + `currency_code` on **financial snapshots** (orders/payments) | Avoid floating-point errors on money movement |
+| 2026-10-13 | **Catalog** uses `products.price` `DECIMAL(10,2)`; **orders** snapshot to integer minor units at create | Matches MENU-1 implementation; ADR §12.4.5 scoped to order/payment tables |
+| 2026-10-13 | VAT-inclusive menu prices; **no** separate VAT calculation on Orders V1 | Client confirmed simplicity |
+| 2026-10-13 | Production payment always in-app; **provider deferred**; dev auto-`PAID` via isolated settlement port | Unblocks workflow testing without fake gateway |
+| 2026-10-13 | Branch **10-minute** accept/decline window; separate `BranchAcceptanceStatus` | Do not overload `PaymentStatus` |
+| 2026-10-13 | Customer cancel **3 minutes** direct; after → `order_cancellation_requests` approval flow | Client confirmed |
+| 2026-10-13 | Stock V1 direction: **branch numeric quantity** (Option B) before production payment | Prevents overselling; full inventory (Option C) deferred |
 | 2026-10-04 | Subscriptions table deferred | Not required for Dan Cafe V1 |
 | 2026-10-04 | **Approved:** `users` + `roles` + `user_roles` (no single `role` column on `users`) | Simple RBAC V1; no permission engine yet |
 | 2026-10-04 | **Approved:** Customer auth � phone primary, OTP; email optional | Matches mobile-first Dan Cafe app |
@@ -559,6 +579,11 @@ The following sections are **placeholders**. Expand each into full subsections (
 | 2026-10-04 | 1.3.2 | Step 2B: platform seed, Dan Cafe organization, �13.4, �14 open issues |
 | 2026-10-04 | 1.4.0 | Step 2C: tenant resolution design (�15), request flow, security, local/prod DB resolution |
 | 2026-10-04 | 1.4.1 | Domain-based production tenant resolution; proposed `organization_domains`; supersede prod header-primary model |
+| 2026-10-14 | 1.29.0 | Orders Phase B: accept/decline, lazy timeout, direct cancel, cancellation requests + review, stock restore once, OpenAPI v1.16.0 |
+| 2026-10-14 | 1.28.0 | Branch product stock V1: `branch_product_stock`, ERP stock APIs, order consume/decrement, customer menu `isInStock`, OpenAPI v1.15.0 |
+| 2026-10-14 | 1.27.0 | ORDERS V1 Phase A implemented: Prisma orders schema, customer create/list/detail, ERP list/detail, dev auto-PAID, idempotency, pickup validation, OpenAPI v1.14.0, tests |
+| 2026-10-13 | 1.26.0 | §29 ORDERS V1 finalized: VAT-inclusive totals only, dev auto-PAID, branch acceptance, cancellation requests, stock analysis, phases; §12 catalog pricing aligned with Prisma |
+| 2026-10-12 | 1.25.0 | §29 ORDERS V1 initial approved design (not implemented) |
 | 2026-10-06 | 1.24.0 | BRANCH-3: optional `latitude`/`longitude` on GET /api/branches; Haversine `distanceKm`; nearest-first; **no coordinate persistence** |
 | 2026-10-06 | 1.23.0 | Multi-surface Swagger UI (Customer / ERP / Super Admin); master `openapi.master.json`; `swagger.json` = generated Customer spec; **no API/DB changes** |
 | 2026-10-06 | 1.22.0 | Admin staff management: `/api/admin/staff*` (ADMIN-only); MANAGER/EMPLOYEE create + branch assignments; Swagger v1.11.0; **no DB migration** |
@@ -1090,6 +1115,8 @@ All tables below live **only** in the organization database. Isolation is by dat
 
 ###### Table: `products`
 
+> **Label:** **CURRENT IMPLEMENTATION** (see `prisma/organization/schema.prisma` — MENU-1). Older V1 design drafts used integer `base_price_amount`; that was **not** migrated.
+
 | Aspect | Detail |
 |--------|--------|
 | **Purpose** | Organization-wide catalog item. |
@@ -1097,37 +1124,37 @@ All tables below live **only** in the organization database. Isolation is by dat
 | Column | Type | PK | Unique | Nullable | Notes |
 |--------|------|----|--------|----------|-------|
 | `id` | `UUID` | Yes | Yes | No | |
-| `category_id` | `UUID` | | | No | FK ? `categories.id` |
-| `sku` | `VARCHAR(64)` | | Yes | Yes | |
+| `category_id` | `UUID` | | | No | FK → `categories.id` |
+| `code` | `VARCHAR(64)` | | Yes | No | Business code (implemented) |
 | `name_ar` | `VARCHAR(255)` | | | No | |
-| `name_en` | `VARCHAR(255)` | | | Yes | |
+| `name_en` | `VARCHAR(255)` | | | No | |
 | `description_ar` | `TEXT` | | | Yes | |
 | `description_en` | `TEXT` | | | Yes | |
-| `image_url` | `TEXT` | | | Yes | |
-| `base_price_amount` | `INTEGER` | | | No | Minor units (halalas) |
-| `currency_code` | `CHAR(3)` | | | No | e.g. `SAR` |
+| `image_url` | `VARCHAR(2048)` | | | Yes | |
+| `price` | `DECIMAL(10,2)` | | | No | **VAT-inclusive** display price (SAR); API string via `formatMoneyValue` |
 | `is_active` | `BOOLEAN` | | | No | Default `true` |
 | `sort_order` | `INTEGER` | | | No | |
 | `created_at` | `TIMESTAMPTZ` | | | No | |
 | `updated_at` | `TIMESTAMPTZ` | | | No | |
-| `deleted_at` | `TIMESTAMPTZ` | | | Yes | |
+
+**Orders V1 (APPROVED DESIGN — NOT IMPLEMENTED):** At order create, convert authoritative `products.price` → integer **minor-unit snapshot** on `order_items` / `orders` (§29.3). Customer never submits prices.
 
 ---
 
 ###### Table: `branch_products`
 
+> **Label:** **CURRENT IMPLEMENTATION** (MENU-2). No branch price override column exists.
+
 | Aspect | Detail |
 |--------|--------|
-| **Purpose** | Products **offered/configured** for a branch (join branch ? catalog product). |
+| **Purpose** | Products **offered/configured** for a branch (join branch ↔ catalog product). |
 
 | Column | Type | PK | Unique | Nullable | Notes |
 |--------|------|----|--------|----------|-------|
 | `id` | `UUID` | Yes | Yes | No | |
-| `branch_id` | `UUID` | | | No | FK ? `branches.id` |
-| `product_id` | `UUID` | | | No | FK ? `products.id` |
-| `is_available` | `BOOLEAN` | | | No | Default `true`; `false` = explicitly disabled / out of stock |
-| `price_override_amount` | `INTEGER` | | | Yes | Null ? use `products.base_price_amount` |
-| `unavailable_reason` | `VARCHAR(255)` | | | Yes | When `is_available = false` |
+| `branch_id` | `UUID` | | | No | FK → `branches.id` |
+| `product_id` | `UUID` | | | No | FK → `products.id` |
+| `is_available` | `BOOLEAN` | | | No | Default `true`; `false` = explicitly disabled / temporarily unavailable |
 | `created_at` | `TIMESTAMPTZ` | | | No | |
 | `updated_at` | `TIMESTAMPTZ` | | | No | |
 
@@ -1238,7 +1265,8 @@ erDiagram
   products {
     uuid id PK
     uuid category_id FK
-    int base_price_amount
+    decimal price
+    string code UK
     string name_ar
     string name_en
   }
@@ -1274,7 +1302,12 @@ erDiagram
 
 #### 12.4.5 Money storage
 
-- Integer minor units + `currency_code`; no floats.
+| Layer | Storage | Notes |
+|-------|---------|--------|
+| **Catalog (CURRENT IMPLEMENTATION)** | `products.price` **`DECIMAL(10,2)`** | VAT-inclusive display price; API returns **string** decimal (MENU-1) |
+| **Orders / payments (APPROVED DESIGN — NOT IMPLEMENTED)** | Integer **minor units** + `currency_code` on order/payment snapshot tables | No floats on financial records; convert from catalog `Decimal` once at order create (§29.3) |
+
+Do **not** assume the catalog uses integer minor units — only order/payment snapshots do.
 
 #### 12.4.6 Phone number storage
 
@@ -3367,4 +3400,880 @@ Customer surface only (`openapi.master.json` v1.13.0). Run **`npm run openapi:sy
 
 ---
 
-*End of master technical documentation (v1.24.0 — BRANCH-3).*
+---
+
+## 29. ORDERS V1 � FINALIZED DESIGN / IMPLEMENTATION PLAN
+
+> **Status:** **Phase A + Phase B + Stock V1 — CURRENT IMPLEMENTATION** (2026-10-14). **NOT IMPLEMENTED:** real payment/refunds, fulfillment PATCH beyond accept, timeout worker/cron, stock reservations.  
+> **Last design update:** 2026-10-13 (client-confirmed business rules)  
+> **Scope:** Customer **pickup** orders (single branch per order). **No delivery.**
+
+This section aligns with the **current** backend: organization DB per tenant (`req.tenant.organizationPrisma`), `users` / `branches` / `products` / `branch_products`, staff RBAC (`ADMIN`, `MANAGER`, `EMPLOYEE`, `CUSTOMER`), `staff_branch_assignments` + `assertBranchAccess`, Joi + service modules, `$transaction` patterns, and multi-surface OpenAPI (`openapi.master.json` + `surfacePathRegistry.ts`).
+
+**Documentation labels used in this section**
+
+| Label | Meaning |
+|-------|---------|
+| **CURRENT IMPLEMENTATION** | Exists in Prisma/code today |
+| **APPROVED BUSINESS RULE** | Client confirmed |
+| **APPROVED DESIGN � NOT IMPLEMENTED** | Approved architecture; no migration yet |
+| **TEMPORARY DEVELOPMENT BEHAVIOR** | Intentional dev-only shortcut until payment provider |
+| **DEFERRED UNTIL PAYMENT PROVIDER** | Do not fake gateways, webhooks, or refunds |
+| **IMPLEMENTED (Stock V1 — §30)** | Numeric `branch_product_stock` + ERP APIs + order consume |
+
+---
+
+### 29.1 Product goals (V1)
+
+**APPROVED BUSINESS RULE � future production (high level):**
+
+1. Customer selects **ACTIVE** branch with pickup enabled.
+2. Browse authoritative menu (`GET /api/branches/{branchId}/menu`).
+3. Build cart client-side; submit create order with pickup time and lines (`productId`, `quantity` only � **no prices**).
+4. Backend validates branch, pickup window, catalog availability (and **future:** numeric stock � �29.31).
+5. **Future production:** customer pays **in mobile app** via **real payment provider** (provider **DEFERRED**).
+6. On verified payment success ? order becomes actionable at branch ? **10-minute** accept/decline window (�29.25).
+7. On branch **accept** ? fulfillment progression (`CONFIRMED` ? `PREPARING` ? `READY` ? `COMPLETED`).
+8. Staff ERP: list/detail/accept/decline/status under existing branch-assignment rules (�29.12).
+
+**TEMPORARY DEVELOPMENT BEHAVIOR:** Valid order create ? `payment_status = PAID` immediately (�29.13) so the full operational workflow can be tested without a gateway.
+
+Out of scope V1: delivery, multi-branch split orders, capacity/slot limits, order item modifiers, loyalty at checkout, Socket.IO live updates, fake payment records.
+
+---
+
+### 29.2 Client-confirmed pricing rule (VAT-inclusive)
+
+**APPROVED BUSINESS RULE (2026-10-13 � closes prior question C1):**
+
+- Menu/product **displayed price already includes VAT**.
+- The displayed price is the **final customer price**.
+- **Do NOT** add VAT on top at checkout.
+- **Do NOT** calculate or extract VAT separately on Orders V1.
+- **Do NOT** require VAT-rate configuration for Orders V1.
+- **Do NOT** block Orders implementation because VAT rate is not configured.
+
+Example: product price **18.00 SAR** ? customer pays **18.00 SAR** total for one unit (not 18.00 + VAT).
+
+**Flutter (future):** informational copy only, e.g. *"All prices include VAT."*
+
+**APPROVED DESIGN � order financial snapshot (minimal):**
+
+| Field | Purpose |
+|-------|---------|
+| `subtotal_amount_minor` | Sum of line totals (VAT-inclusive); V1 equals total |
+| `total_amount_minor` | Amount customer pays (VAT-inclusive), integer minor units |
+| `currency_code` | e.g. `SAR` |
+
+**Removed from Orders V1 design:** `vat_rate_bps`, `vat_amount_minor`, `net_amount_minor` � optional reporting may return in a later finance module; not required for Orders V1.
+
+Line math: `line_total_amount_minor = unit_price_amount_minor * quantity` where `unit_price_amount_minor` is snapshot from authoritative `products.price` at create time.
+
+---
+
+### 29.3 Money representation (catalog vs order snapshot)
+
+**CURRENT IMPLEMENTATION:** `products.price` is **`DECIMAL(10,2)`**; API exposes **string** decimals via `formatMoneyValue` / `parseMoneyString` (`src/modules/menu/money.ts`).
+
+**APPROVED DESIGN � orders:** Persist order money as **integer minor units** + `currency_code` � **no floats** on order tables (ADR �12.4.5 scoped to order/payment snapshots).
+
+At order creation: `unit_price_amount_minor = decimalToMinor(products.price)` (e.g. `"18.00"` ? `1800`).
+
+**No branch price override** in current schema � branch price is always master `products.price`.
+
+All order API DTOs expose money as **string** decimal (2 dp) at the HTTP edge, derived from minor units.
+
+---
+
+### 29.4 State model � separate concerns (do not merge into one mega-enum)
+
+**APPROVED DESIGN:** Use **four** distinct concepts:
+
+| Concept | Enum / table | Owns |
+|---------|----------------|------|
+| **Fulfillment** | `OrderStatus` | Kitchen/pickup lifecycle |
+| **Payment** | `PaymentStatus` | Gateway/settlement lifecycle |
+| **Branch intake** | `BranchAcceptanceStatus` | 10-minute accept/decline/timeout |
+| **Cancellation review** | `CancellationRequestStatus` on **`order_cancellation_requests`** | Post�3-minute customer request workflow |
+
+Do **not** encode branch timeout or cancellation review inside `PaymentStatus`.
+
+#### 29.4.1 `OrderStatus` (fulfillment)
+
+| Value | Meaning |
+|-------|---------|
+| `PENDING` | Order exists; awaiting branch acceptance **or** early lifecycle before prep (see �29.10) |
+| `CONFIRMED` | Branch **accepted**; ready to start preparation |
+| `PREPARING` | Branch is preparing |
+| `READY` | Ready for customer pickup |
+| `COMPLETED` | Picked up / closed successfully |
+| `CANCELLED` | Business cancellation (customer direct, approved request, branch decline, timeout, staff/admin) |
+
+#### 29.4.2 `PaymentStatus` (financial � separate from fulfillment)
+
+| Value | Meaning |
+|-------|---------|
+| `UNPAID` | No successful payment (future production create) |
+| `PENDING` | Payment initiated with provider (future) |
+| `PAID` | Payment captured successfully |
+| `FAILED` | Last payment attempt failed (future) |
+| `REFUNDED` | Refund completed via payment module (future) |
+
+**TEMPORARY DEVELOPMENT BEHAVIOR:** Successful create ? **`PAID`** (�29.13).
+
+**DEFERRED UNTIL PAYMENT PROVIDER:** Do not create fake `payments` rows, transaction IDs, or webhooks.
+
+#### 29.4.3 `BranchAcceptanceStatus` (branch intake � separate from payment)
+
+| Value | Meaning |
+|-------|---------|
+| `AWAITING_RESPONSE` | Paid (or dev-auto-paid); branch must accept/decline within deadline |
+| `ACCEPTED` | Branch accepted within window |
+| `DECLINED` | Branch declined within window |
+| `TIMED_OUT` | No acceptance before `branch_response_deadline_at` (missed order) |
+
+Terminal for intake: `ACCEPTED`, `DECLINED`, `TIMED_OUT`.
+
+#### 29.4.4 `CancellationRequestStatus` (on `order_cancellation_requests` only)
+
+| Value | Meaning |
+|-------|---------|
+| `PENDING` | Customer submitted; order **not** cancelled yet |
+| `APPROVED` | Reviewer approved ? order becomes `CANCELLED` |
+| `REJECTED` | Request denied; order continues |
+
+---
+
+### 29.5 Order number format
+
+**APPROVED DESIGN:** `DC-YYMMDD-######`
+
+Example: `DC-261013-000123` � prefix `DC`, branch-local calendar **YYMMDD**, 6-digit zero-padded sequence.
+
+**Uniqueness:** Per **organization database** (no `organization_id` on order tables).
+
+**Concurrency:** Table `order_number_daily_sequences` (`sequence_date` = branch-local date PK, `last_value`), row locked inside `createOrder` transaction; **UNIQUE** on `orders.order_number`.
+
+---
+
+### 29.6 Database tables (organization DB � APPROVED DESIGN � NOT IMPLEMENTED)
+
+#### 29.6.1 `orders`
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `id` | UUID | PK | |
+| `order_number` | VARCHAR(32) | UK | �29.5 |
+| `customer_user_id` | UUID | FK ? `users.id` | |
+| `branch_id` | UUID | FK ? `branches.id` | Single-branch fulfillment |
+| `status` | `OrderStatus` | | Fulfillment |
+| `payment_status` | `PaymentStatus` | | Financial |
+| `branch_acceptance_status` | `BranchAcceptanceStatus` | | Branch intake |
+| `branch_response_deadline_at` | TIMESTAMPTZ | | `paid_at + 10 minutes` (or dev equivalent) |
+| `branch_accepted_at` | TIMESTAMPTZ | Yes | Set on accept |
+| `branch_declined_at` | TIMESTAMPTZ | Yes | Set on decline |
+| `branch_response_missed_at` | TIMESTAMPTZ | Yes | Set on timeout (audit/reporting) |
+| `currency_code` | CHAR(3) | | Default `SAR` |
+| `subtotal_amount_minor` | INTEGER | | VAT-inclusive |
+| `total_amount_minor` | INTEGER | | VAT-inclusive |
+| `pickup_at` | TIMESTAMPTZ | | Scheduled pickup (**UTC**) |
+| `branch_timezone` | VARCHAR(64) | | Snapshot |
+| `branch_code`, `branch_name_en`, `branch_name_ar` | | | Snapshots |
+| `customer_note` | TEXT | Yes | |
+| `cancelled_at` | TIMESTAMPTZ | Yes | When `status ? CANCELLED` |
+| `cancellation_reason` | TEXT | Yes | Direct cancel or approved request / decline / timeout note |
+| `paid_at` | TIMESTAMPTZ | Yes | When `payment_status` becomes `PAID` |
+| `refund_outcome` | VARCHAR(32) | Yes | **Future hook only:** e.g. `NOT_REQUIRED`, `PENDING`, `COMPLETED` � **no fake refunds in dev** |
+| `created_at` / `updated_at` | TIMESTAMPTZ | | |
+
+**Indexes (indicative):** `(customer_user_id, created_at DESC)`, `(branch_id, branch_acceptance_status, branch_response_deadline_at)`, `(branch_id, status, pickup_at)`, `(payment_status)`.
+
+#### 29.6.2 `order_items`
+
+(Unchanged from prior design � snapshot lines, max 30 lines / 20 qty per line; merge duplicate `productId` at create recommended.)
+
+#### 29.6.3 `order_status_events`
+
+Immutable audit for **`OrderStatus`** changes (and optionally note when branch acceptance changes � prefer dedicated fields on `orders` for acceptance; use events for fulfillment transitions).
+
+#### 29.6.4 `order_create_idempotency_keys`
+
+Unchanged: unique `(customer_user_id, idempotency_key)`, request fingerprint, `order_id`.
+
+#### 29.6.5 `order_cancellation_requests` (**recommended � �29.27**)
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | UUID PK | |
+| `order_id` | UUID FK | |
+| `customer_user_id` | UUID FK | Must match order owner |
+| `status` | `CancellationRequestStatus` | |
+| `requested_reason` | TEXT | Optional |
+| `requested_at` | TIMESTAMPTZ | |
+| `reviewed_by_user_id` | UUID | Nullable until review |
+| `reviewed_at` | TIMESTAMPTZ | Nullable |
+| `review_note` | TEXT | Optional |
+| `created_at` | TIMESTAMPTZ | |
+
+**Constraint (design):** At most **one** `PENDING` request per order (partial unique index or service check).
+
+#### 29.6.6 Future payment tables (**DEFERRED UNTIL PAYMENT PROVIDER**)
+
+`payments`, `payment_attempts`, `refunds` linked by `order_id` � real provider only; no V1 fake rows.
+
+---
+
+### 29.7 Order creation validation (service layer)
+
+**Planned module home:** `src/modules/orders/` (see �29.19).
+
+**Single transaction (summary):**
+
+1. Customer auth: `CUSTOMER`; `customer_user_id = req.auth.userId`.
+2. Branch: `ACTIVE`, `is_pickup_enabled = true`.
+3. Pickup: �29.8.
+4. Lines: 1�30 lines; qty 1�20; UUID products.
+5. Catalog (**never trust client prices**): active product/category; `branch_products` row with `is_available = true` (same as customer menu).
+6. **Stock (implementation phase):** �29.31 � until numeric stock ships, **`is_available` only** (�29.33).
+7. Totals: �29.2.
+8. Idempotency: �29.9.
+9. Order number: �29.5.
+10. Insert order, items, initial `order_status_events` (`? PENDING`).
+11. **Payment settlement port** (�29.13): dev ? `PAID` + `paid_at` + start branch window.
+12. Set `branch_acceptance_status = AWAITING_RESPONSE`, `branch_response_deadline_at = paid_at + 10 minutes`.
+
+Reject invalid input with **4xx**; no partial orders.
+
+---
+
+### 29.8 Pickup scheduling rules (V1)
+
+| Rule | Value |
+|------|--------|
+| Minimum lead time | **15 minutes** |
+| Maximum horizon | **7 days** |
+| Increment | **5 minutes** |
+| Branch hours | Open day; local time ? open and **strictly < close** |
+| Storage | `pickup_at` UTC; snapshot `branch_timezone` |
+| Day of week | **0 = Sunday � 6 = Saturday** (implemented) |
+| Capacity / slots | **Out of scope** |
+
+Use a timezone library (e.g. `luxon`) in `orders/pickupSchedule.validate.ts`.
+
+---
+
+### 29.9 Idempotency (order create)
+
+| Aspect | Design |
+|--------|--------|
+| Header | `Idempotency-Key` (required on create) |
+| Scope | Unique `(customer_user_id, idempotency_key)` |
+| Fingerprint | Hash of `branchId`, `pickupAt`, sorted lines, optional `customerNote` |
+| Same key + same fingerprint | **200** + existing order body (replay) |
+| Same key + different fingerprint | **409** `IDEMPOTENCY_KEY_REUSE_CONFLICT` |
+| Transaction | Check inside create transaction **before** insert |
+
+**TEMPORARY DEVELOPMENT BEHAVIOR:** Auto-`PAID` on first create must not duplicate orders on mobile retry � idempotency returns the same order with same `payment_status`.
+
+---
+
+### 29.10 Status transitions and permissions
+
+#### 29.10.1 Fulfillment transitions (after branch **ACCEPTED**)
+
+```
+CONFIRMED ? PREPARING ? READY ? COMPLETED
+```
+
+Staff may move fulfillment forward only when `branch_acceptance_status = ACCEPTED` and `status` is not terminal.
+
+Backward/skip transitions: **not allowed**.
+
+#### 29.10.2 Branch acceptance (**APPROVED BUSINESS RULE**)
+
+When `payment_status = PAID` and `branch_acceptance_status = AWAITING_RESPONSE`:
+
+| Action | Actor | Result |
+|--------|-------|--------|
+| **Accept** | EMPLOYEE / MANAGER / ADMIN (branch scope) | `ACCEPTED`, `branch_accepted_at`, `status ? CONFIRMED` |
+| **Decline** | Same | `DECLINED`, `branch_declined_at`, `status ? CANCELLED`, reason note |
+| **Timeout** | System (�29.29) | `TIMED_OUT`, `branch_response_missed_at`, `status ? CANCELLED` |
+
+**DEFERRED UNTIL PAYMENT PROVIDER:** Decline/timeout on real paid orders ? `refund_outcome = PENDING` for future payment module � **no** simulated refund in dev.
+
+#### 29.10.3 Customer cancellation (**APPROVED BUSINESS RULE**)
+
+| Window | Customer action | Order effect |
+|--------|-----------------|--------------|
+| **First 3 minutes** after `created_at` | `POST .../cancel` (direct) | `status ? CANCELLED` if still allowed (not already terminal / not past branch rules) |
+| **After 3 minutes** | `POST .../cancellation-requests` | Creates `PENDING` request only � **order stays non-cancelled** |
+| Request **approved** | MANAGER / ADMIN (branch scope) | `status ? CANCELLED` |
+| Request **rejected** | Same | Order unchanged |
+
+Direct cancel and approved cancellation are the **only** paths to customer-driven `CANCELLED` (plus branch decline/timeout).
+
+#### 29.10.4 Role matrix (staff via `assertBranchAccess`)
+
+| Action | CUSTOMER | EMPLOYEE | MANAGER | ADMIN |
+|--------|----------|----------|---------|-------|
+| Create order | Yes (own) | No | No | No |
+| View own orders | Yes | No | No | No |
+| Direct cancel (?3 min) | Yes (own) | No | No | No |
+| Submit cancellation request (>3 min) | Yes (own) | No | No | No |
+| View branch orders | No | Yes (assigned) | Yes (assigned) | Yes (org) |
+| Accept / decline (intake) | No | **Yes (assigned)** | Yes | Yes |
+| Fulfillment status updates | No | Yes (assigned) | Yes | Yes |
+| Review cancellation request | No | **No** (default) | Yes (assigned) | Yes |
+
+**APPROVED BUSINESS RULE (closes C4 for intake):** **EMPLOYEE** may **accept/decline** orders for **assigned branches** during the 10-minute window. Cancellation request **approval** defaults to **MANAGER + ADMIN** (not EMPLOYEE) unless client later expands.
+
+Authorization: reuse `staff_branch_assignments` + `assertBranchAccess` � **no new permission engine**.
+
+---
+
+### 29.11 Customer API plan
+
+**Phase A (CURRENT IMPLEMENTATION):** routes mounted at `/api/orders` — see **§29.32**.
+
+**Phase B+ (NOT IMPLEMENTED):** cancel, cancellation-requests.
+
+Tenant + Customer JWT. Customer may access **own** orders only (`customer_user_id` filter).
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `POST` | `/api/orders` | Create (`Idempotency-Key`) |
+| `GET` | `/api/orders` | List own (paginated) |
+| `GET` | `/api/orders/{orderId}` | Detail + items + status history + branch acceptance summary |
+| `POST` | `/api/orders/{orderId}/cancel` | Direct cancel within **3-minute** window (�29.10.3) |
+| `POST` | `/api/orders/{orderId}/cancellation-requests` | After 3 minutes � body `{ reason? }` |
+| `GET` | `/api/orders/{orderId}/cancellation-requests` | Optional: list requests for own order (or embed latest in detail) |
+
+Create body: `{ branchId, pickupAt, items: [{ productId, quantity }], customerNote? }` � **no prices**.
+
+---
+
+### 29.12 ERP / staff API plan
+
+**Phase A (CURRENT IMPLEMENTATION):** read-only list/detail at `/api/admin/orders` — see **§29.32**.
+
+**Phase B+ (NOT IMPLEMENTED):** branch-response, status PATCH, cancellation review.
+
+Mount under `/api/admin/orders`. Staff JWT + `requireStaffMiddleware`; load roles + assignments from DB for writes.
+
+| Method | Path | Roles | Purpose |
+|--------|------|-------|---------|
+| `GET` | `/api/admin/orders` | ADMIN (all branches), MANAGER/EMPLOYEE (assigned) | Filters: `branchId`, `status`, `branchAcceptanceStatus`, date range |
+| `GET` | `/api/admin/orders/{orderId}` | Same | Detail; **403** if branch out of scope |
+| `POST` | `/api/admin/orders/{orderId}/branch-response` | EMPLOYEE/MANAGER/ADMIN (branch) | Body `{ action: "ACCEPT" \| "DECLINE", note? }` |
+| `PATCH` | `/api/admin/orders/{orderId}/status` | EMPLOYEE/MANAGER/ADMIN (branch) | Fulfillment `{ status, note? }` after accepted |
+| `GET` | `/api/admin/cancellation-requests` | MANAGER/ADMIN | Optional queue: `PENDING`, scoped by branch |
+| `POST` | `/api/admin/orders/{orderId}/cancellation-requests/{requestId}/review` | MANAGER/ADMIN | `{ decision: "APPROVE" \| "REJECT", note? }` |
+
+**Swagger:** ERP surface only for admin order routes (�29.17).
+
+---
+
+### 29.13 Payment � production vs temporary development
+
+**APPROVED BUSINESS RULE (closes C2 behavior):** Customers **always pay inside the mobile app** in production.
+
+**DEFERRED UNTIL PAYMENT PROVIDER:** Real integration (HyperPay, Stripe, etc.), webhooks, payment attempts, fake transaction IDs � **do not implement**.
+
+#### 29.13.1 Future production flow
+
+```
+Checkout ? stock/availability validation ? initiate real provider
+? verified success ? PaymentStatus = PAID ? branch notification
+? 10-minute accept/decline window ? fulfillment
+```
+
+Create order may remain **`UNPAID`** until webhook/confirm marks **`PAID`**, then branch intake starts (deadline from **`paid_at`**).
+
+#### 29.13.2 TEMPORARY DEVELOPMENT BEHAVIOR
+
+```
+Valid createOrder (transaction success) ? PaymentStatus = PAID, paid_at = now()
+? branch_acceptance AWAITING_RESPONSE + deadline
+```
+
+**Isolation (APPROVED DESIGN):** Introduce a small **`OrderPaymentSettlementPort`** (interface) in `src/modules/orders/payment/`:
+
+| Implementation | When | Behavior |
+|----------------|------|----------|
+| `DevelopmentAutoPaidSettlement` | `NODE_ENV`/feature flag until provider exists | Sets `PAID` inside same transaction as order create |
+| `GatewayPaymentSettlement` | After provider chosen | Creates real `payments` row, async confirm, webhooks |
+
+Replace dev implementation **without** redesigning the Orders domain. **Do not** insert fake payment gateway records in dev.
+
+---
+
+### 29.14 Cancellation vs refund
+
+| Concept | Layer | Orders V1 |
+|---------|-------|-----------|
+| **Order cancellation** | `OrderStatus ? CANCELLED`, audit events | Implemented in workflow |
+| **Refund** | Payment module + provider | **DEFERRED** |
+
+Rules:
+
+- Cancelling **`UNPAID`** (future): no refund.
+- Cancelling **`PAID`**: set optional `refund_outcome = PENDING` for future automation � **do not** set `PaymentStatus = REFUNDED` without provider confirmation.
+- Branch **decline** or **timeout** on paid order: same refund hook � **no simulated money movement in dev**.
+
+---
+
+### 29.15 Security checklist (design)
+
+| Threat | Mitigation |
+|--------|------------|
+| Price tampering | Recalculate from DB catalog only |
+| IDOR (customer) | Filter `customer_user_id` |
+| IDOR (staff) | `assertBranchAccess(order.branch_id)` |
+| Cross-tenant | `organizationPrisma` from tenant middleware only |
+| Idempotency abuse | Key scoped to authenticated customer |
+| Invalid transitions | Central validators per concern |
+| Order number race | Sequence row lock |
+| Duplicate create on retry | Idempotency table |
+
+---
+
+### 29.16 Atomic create transaction (concurrency)
+
+**Single `organizationPrisma.$transaction`:**
+
+1. Idempotency resolve (early return).
+2. Branch + hours validation.
+3. Pickup validation.
+4. Products + `branch_products` (future: lock stock rows � �29.32).
+5. Order number sequence lock.
+6. Insert order, items, status event, idempotency row.
+7. **`OrderPaymentSettlementPort.applyOnCreate(order)`** � dev: `PAID` + branch deadline.
+
+Post-commit (future): notifications, Socket.IO, payment webhooks � outside transaction.
+
+**Future stock integration point:** After line validation, **reserve or decrement** numeric stock in the **same transaction** as payment confirmation (production) or dev auto-PAID � �29.32.
+
+---
+
+### 29.17 Swagger / OpenAPI integration plan (NOT YET)
+
+1. Add paths to `src/swagger/source/openapi.master.json`.
+2. Register in `src/swagger/surfacePathRegistry.ts` (Customer vs ERP paths from �29.11��29.12).
+3. `npm run openapi:sync` ? regenerate surface specs.
+4. Flutter / ERP codegen per existing pipelines.
+
+Never expose `/api/admin/orders*` on Customer surface.
+
+---
+
+### 29.18 Future frontend integration (documentation only)
+
+**Customer:** Backend ? Customer OpenAPI ? Flutter codegen ? Orders UI.
+
+**ERP:** Backend ? ERP OpenAPI ? `dane_cafe_erp_frontend` generate-api ? Orders UI.
+
+No frontend changes in design-only tasks.
+
+---
+
+### 29.19 Module layout (planned)
+
+```
+src/modules/orders/
+  payment/
+    orderPaymentSettlement.port.ts
+    developmentAutoPaidSettlement.ts   # TEMPORARY DEVELOPMENT BEHAVIOR
+    # gatewayPaymentSettlement.ts      # DEFERRED UNTIL PAYMENT PROVIDER
+  branchAcceptance.ts
+  branchAcceptanceTimeout.ts
+  cancellation/
+    directCancel.service.ts
+    cancellationRequest.service.ts
+  errors.ts
+  money.ts
+  pickupSchedule.ts
+  orderNumber.ts
+  idempotency.ts
+  orderTransitions.ts
+  customer/ ...
+  admin/ ...
+src/schema/orders/
+src/controller/customer/orders/
+src/controller/admin/orders/
+```
+
+---
+
+### 29.20 Remaining open decisions
+
+**Client / product � CLOSED**
+
+| # | Topic | Resolution |
+|---|--------|------------|
+| C1 | VAT | **CLOSED** � inclusive prices only; no VAT math on Orders V1 |
+| C2 | Pay in app | **CLOSED** � always in app in production; provider **DEFERRED**; dev auto-**PAID** |
+| C3 | Refunds | **DEFERRED** until payment provider; no fake refunds |
+| C4 | Employee intake | **CLOSED** � EMPLOYEE accept/decline on assigned branches |
+| � | Customer cancel | **CLOSED** � 3 min direct; then approval request |
+
+**Still open (genuine)**
+
+| # | Question |
+|---|----------|
+| ~~S1~~ | **CLOSED (§30):** separate `branch_product_stock` 1:1 via `branch_product_id` |
+| ~~S2~~ | **CLOSED (§30):** menu shows product with `isInStock=false` when qty=0; `is_available` unchanged |
+| ~~S3~~ | **CLOSED (§30):** ADMIN any branch; MANAGER assigned; EMPLOYEE read-only |
+| S4 | **Notifications:** push/email to branch on new order � channel/provider deferred |
+| S5 | **Cancellation:** can customer submit **multiple** requests after rejection, or one-shot? (Recommend: allow new request after `REJECTED` with audit) |
+| S6 | **Production create API:** single `POST /orders` that stays `UNPAID` vs separate checkout endpoint � finalize when provider API known |
+
+**Developer defaults (can proceed)**
+
+| # | Decision | Default |
+|---|----------|---------|
+| D1 | Idempotent replay HTTP code | `200` |
+| D2 | Merge duplicate product lines | Yes |
+| D3 | ERP list sort | `pickup_at ASC`, `created_at` |
+| D4 | Timezone library | `luxon` |
+| D5 | Cancellation requests | Separate table (�29.27) |
+
+---
+
+### 29.21 Architecture decision log (Orders V1)
+
+| Date | Decision | Rationale |
+|------|----------|-----------|
+| 2026-10-12 | Initial Orders V1 design | Pickup, snapshots, idempotency |
+| 2026-10-13 | VAT-inclusive totals only; no VAT fields on orders | Client confirmed simplicity |
+| 2026-10-13 | `DevelopmentAutoPaidSettlement` behind port | Test workflow without fake gateway |
+| 2026-10-13 | `BranchAcceptanceStatus` + 10-minute deadline | Separate from payment |
+| 2026-10-13 | `order_cancellation_requests` table | Audit + approval without false cancel |
+| 2026-10-13 | Missed order via `TIMED_OUT` + timestamps on order | Minimal reporting |
+| 2026-10-13 | Numeric branch stock (Option B) before production pay | Overselling prevention |
+| 2026-10-13 | Timeout: lazy enforcement + shared service | No new infra required V1 |
+
+---
+
+### 29.22 Change log (�29)
+
+| Date | Version | Notes |
+|------|---------|-------|
+| 2026-10-13 | 1.26.0 | Finalized �29 per client decisions (VAT, payment, branch intake, cancellation, stock direction, phases) |
+| 2026-10-12 | 1.25.0 | Initial �29 ORDERS V1 design |
+
+---
+
+### 29.23 Entity diagram (Orders V1 � DESIGN)
+
+```mermaid
+erDiagram
+  users ||--o{ orders : places
+  branches ||--o{ orders : fulfills
+  orders ||--o{ order_items : contains
+  orders ||--o{ order_status_events : audit
+  orders ||--o{ order_cancellation_requests : may_have
+  products ||--o{ order_items : referenced
+  users ||--o{ order_create_idempotency_keys : idempotent
+  orders ||--o| order_create_idempotency_keys : result
+
+  orders {
+    uuid id PK
+    string order_number UK
+    enum status
+    enum payment_status
+    enum branch_acceptance_status
+    timestamptz branch_response_deadline_at
+    int total_amount_minor
+  }
+  order_cancellation_requests {
+    uuid id PK
+    uuid order_id FK
+    enum status
+  }
+```
+
+---
+
+### 29.24 Customer cancellation request data model (recommendation)
+
+**Recommendation:** **Option B � separate `order_cancellation_requests` table** (�29.6.5).
+
+| Criterion | Fields on `orders` only | Separate table |
+|-----------|---------------------------|----------------|
+| Order stays non-cancelled while pending | Awkward (nullable status flags) | Natural |
+| Reviewer audit | Mixed with order row | Clear columns |
+| History if multiple requests | Poor | Full history |
+| Refund integration later | Weak link | Request id ? refund case |
+
+**Why not only order fields:** A submitted request must **not** set `OrderStatus = CANCELLED`; keeping request lifecycle on the order row blurs fulfillment state and complicates ERP queues.
+
+---
+
+### 29.25 Branch 10-minute acceptance (summary)
+
+**APPROVED BUSINESS RULE:** After payment success (or dev auto-PAID), branch has **10 minutes** to **ACCEPT** or **DECLINE**.
+
+- Store **`branch_response_deadline_at`** (required).
+- **`branch_acceptance_status`** drives ERP/actionability � not `PaymentStatus`.
+- Missed window ? **`TIMED_OUT`**, order **`CANCELLED`**, branch flagged via **`branch_response_missed_at`** + queryable status (�29.30).
+- **DEFERRED:** actual refund execution.
+
+---
+
+### 29.26 Timeout processing (V1 recommendation)
+
+| Approach | Pros | Cons |
+|----------|------|------|
+| Lazy on read/write | No new infra; easy V1 | List views may show stale `AWAITING` until touched |
+| Scheduled worker | Timely | Requires job runner not in backend yet |
+| Queue delayed job | Precise | Redis/queue **planned**, not present |
+
+**APPROVED DESIGN for V1:** **Lazy enforcement** in a shared function `ensureBranchAcceptanceDeadline(order)` invoked from:
+
+- ERP get/list order paths
+- Accept/decline attempts
+- Optional customer get order
+
+When `now > branch_response_deadline_at` and status is `AWAITING_RESPONSE`, atomically transition to **`TIMED_OUT`** + `CANCELLED` + missed timestamp.
+
+**Future:** add cron/worker calling the same function for timely notifications � same business logic, no redesign.
+
+---
+
+### 29.27 Missed order / branch flag (minimal audit)
+
+**APPROVED DESIGN � simplest professional approach:**
+
+- **No** separate disciplinary/analytics subsystem in V1.
+- Represent miss as: `branch_acceptance_status = TIMED_OUT`, `branch_response_missed_at` set, `order_status_events` note (`actor_role_key = SYSTEM`).
+- Manager/Super Admin reporting: aggregate orders where `TIMED_OUT` grouped by `branch_id` and date range.
+
+Optional later: materialized daily counters � not required for V1.
+
+---
+
+### 29.28 Stock options analysis (**IMPLEMENTED — see §30**)
+
+Context: ~**50 branches**, cafe menu, concurrent mobile customers, stock check **before** real payment, admin/manager branch control.
+
+| Option | Description | Dan Cafe fit |
+|--------|-------------|--------------|
+| **A** | `is_available` boolean only (current) | Simple; **cannot prevent overselling** when many buyers take last unit |
+| **B** | Branch-level **numeric quantity** per product | **Recommended V1** � enough for oversell prevention, admin adjust, audit via adjustments table later |
+| **C** | Full inventory (movements, ingredients, receiving) | Overkill for first mobile ordering wave; defer |
+
+**ONE recommendation:** **Option B** � add numeric **`quantity_on_hand`** (or sibling table) per `(branch_id, product_id)`, admin/manager adjust APIs, order flow validates `quantity >= requested` and **atomically decrements** on confirmed payment (�29.32).
+
+**Schema/API finalized in Stock V1 (§30).**
+
+---
+
+### 29.29 Stock + payment concurrency (future)
+
+**Problem:** Two customers buying the last unit simultaneously � naive read-check-write can oversell.
+
+**APPROVED DESIGN direction (simplest safe):**
+
+1. **At payment confirmation** (production) or dev auto-PAID: in the **same DB transaction**, `SELECT ... FROM branch_product_stock FOR UPDATE` (or lock `branch_products` row), verify quantity, decrement.
+2. **Optional V1.5:** **Reservation** � hold quantity for N minutes during checkout with expiry � only if payment latency/abandonment causes noticeable oversell; start with atomic decrement at pay if checkout is short.
+
+Real payment **after** stock check implies: create may be `UNPAID` with soft check, then **hard lock + decrement** when marking `PAID`. Dev auto-PAID performs hard check+decrement in one transaction once Option B exists.
+
+Until Option B: **`is_available`** is necessary but **not sufficient** for production payment go-live.
+
+---
+
+### 29.30 Implementation phases
+
+#### Development / testing sequence (recommended)
+
+| Phase | Scope | Notes |
+|-------|--------|-------|
+| **A** | Core domain + customer/ERP APIs + idempotency + pickup + **`DevelopmentAutoPaidSettlement`** + **`is_available` validation** | Enables end-to-end testing now |
+| **B** | Branch accept/decline + deadline + lazy timeout + missed flag + direct cancel + cancellation requests | Depends on A |
+| **C** | Numeric branch stock (Option B) + atomic decrement at settlement | Required before real payments |
+| **D** | Real payment provider + webhooks + refunds | **DEFERRED UNTIL PAYMENT PROVIDER** |
+
+Phases **A** and **B** can proceed **without** stock numeric fields using **`is_available` temporarily** (�29.21).
+
+#### Production readiness (strict order)
+
+1. Option **B** stock live with concurrency-safe decrement at **`PAID`**.
+2. Real payment provider integrated via **`GatewayPaymentSettlement`**.
+3. Refund module wired for cancel / decline / timeout on paid orders.
+4. Branch notifications (if required for SLA).
+
+**Do not go live with real payments using Option A alone.**
+
+---
+
+### 29.31 What Core Orders implements immediately (Phase A)
+
+See **§29.32** — Phase A is **implemented**.
+
+---
+
+### 29.32 Phase A implementation (CURRENT IMPLEMENTATION — 2026-10-14)
+
+| Area | Detail |
+|------|--------|
+| **Migration** | `prisma/organization/migrations/20261014000000_add_orders_v1_phase_a/` |
+| **Prisma** | `Order`, `OrderItem`, `OrderStatusEvent`, `OrderCreateIdempotencyKey`, `OrderNumberDailySequence`; enums `OrderStatus`, `PaymentStatus`, `BranchAcceptanceStatus` |
+| **Module** | `src/modules/orders/` — create/list/get (customer + admin), `pickupSchedule.ts`, `orderNumber.ts`, `idempotency.ts`, `money.ts`, `payment/orderPaymentSettlement.port.ts` (`DevelopmentAutoPaidSettlement`) |
+| **Routes** | `src/routes/customer/orders.route.ts`, `src/routes/admin/orders.route.ts` |
+| **Auth** | Customer: `orgAccessJwtMiddleware` + `requireCustomerMiddleware`. Staff: `requireRoleMiddleware(ADMIN, MANAGER, EMPLOYEE)` + `assertBranchAccess` on order branch |
+| **Create transaction** | Single `$transaction`: customer session, idempotency, branch/product validation, pickup, sequence + insert order/items/event/idempotency, settlement port applies **PAID** + branch deadline fields |
+| **Availability (temporary)** | `branch_products.is_available = true` only — **numeric stock NOT implemented** |
+| **Idempotency** | Header `Idempotency-Key`; unique `(customer_user_id, idempotency_key)`; SHA-256 fingerprint; replay **200**, create **201**, conflict **409** |
+| **OpenAPI** | Master **v1.14.0**; Customer: `/api/orders*`; ERP: `/api/admin/orders*` |
+| **Tests** | `src/modules/orders/*.test.ts` |
+
+**Phase B (§31):** branch accept/decline, lazy timeout, customer cancel / cancellation requests + staff review, stock restore once — **implemented**.  
+**Still NOT implemented:** fulfillment status PATCH (PREPARING→READY→COMPLETED), `GatewayPaymentSettlement`, real refunds, notifications, timeout background worker.
+
+**Known limitation:** Production payment go-live requires numeric stock (§29.28) and real payment provider (§29.13) before replacing `DevelopmentAutoPaidSettlement`.
+
+---
+
+*End of §29 — ORDERS V1 (Phase A implemented).*
+
+---
+
+---
+
+## 30. BRANCH PRODUCT STOCK V1 (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-14)  
+> **Not implemented:** stock reservations, movement ledger, ingredients, restoration on cancel/decline (Orders Phase B), low-stock notifications.
+
+### 30.1 Design choice: `branch_product_stock` (1:1 with `branch_products`)
+
+**CURRENT IMPLEMENTATION:** Separate table **`branch_product_stock`** with required **`branch_product_id`** (unique FK → `branch_products.id`, ON DELETE CASCADE).
+
+| Approach | Why chosen / rejected |
+|----------|------------------------|
+| Column on `branch_products` | Rejected — keeps availability (`is_available`) separate from numeric balance; stock row lifecycle tied to offering row |
+| Independent `(branch_id, product_id)` only | Rejected — duplicates branch_products keys; weaker guarantee that stock exists only for offered products |
+| **1:1 via `branch_product_id`** | **Chosen** — exactly one balance per offering; cascade delete when offering removed |
+
+### 30.2 Semantics
+
+| Concept | Meaning |
+|---------|---------|
+| `branch_products.is_available` | Manual branch disable (independent of quantity) |
+| `branch_product_stock.quantity` | Sellable units (integer ≥ 0) |
+| Customer orderable | Active product + offered + `is_available=true` + **quantity ≥ requested** |
+| Initial migration | Existing `branch_products` → stock rows with **quantity = 0** (not orderable until staff sets stock) |
+| New offering | `upsertAdminBranchProduct` ensures stock row at **0** via `ensureBranchProductStockRow` |
+
+**Do not** auto-toggle `is_available` when quantity hits 0 or increases.
+
+### 30.3 ERP APIs
+
+| Method | Path | Write roles |
+|--------|------|-------------|
+| `GET` | `/api/admin/branches/{branchId}/stock` | ADMIN (any), MANAGER/EMPLOYEE (assigned) |
+| `PUT` | `/api/admin/branches/{branchId}/stock/{productId}` | ADMIN (any), MANAGER (assigned); **EMPLOYEE forbidden** |
+
+Body for PUT: `{ "quantity": <non-negative integer> }` — **absolute** level, not delta. Max **999999** (V1).
+
+Module: `src/modules/stock/`.
+
+### 30.4 Customer menu
+
+**Additive field:** `isInStock` on each menu product (`true` when `is_available && quantity > 0`). Exact quantity is **not** exposed. Existing `isAvailable` remains the manual branch flag.
+
+### 30.5 Order integration (`POST /api/orders`)
+
+Inside the existing create transaction (after idempotency short-circuit, before order insert):
+
+1. Validate offering + `is_available` (unchanged).
+2. **`consumeBranchProductStock`** — sort lines by `productId`, `SELECT … FOR UPDATE` on stock rows, verify quantity, then conditional `UPDATE … WHERE quantity >= requested`.
+3. Idempotent replay returns existing order **without** second decrement.
+
+Error when quantity insufficient: **`ORDER_INSUFFICIENT_STOCK`** (distinct from `ORDER_PRODUCT_UNAVAILABLE`).
+
+### 30.6 Concurrency
+
+- Row locks: PostgreSQL **`FOR UPDATE`** on `branch_product_stock` rows (via join to `branch_products`).
+- Deterministic lock order: **productId ascending** (deadlock reduction).
+- Decrement uses **`UPDATE … AND quantity >= requested`** so concurrent writers cannot oversell.
+
+### 30.7 Future restoration (Phase B)
+
+**`restoreBranchProductStock(tx, branchId, lines)`** implemented as a stub for cancel/decline/timeout — **not wired** until Orders Phase B.
+
+### 30.8 Real payment / reservations
+
+With development **auto-PAID**, stock is consumed in the same transaction as order create. When a real payment gateway is added, revisit **reservation before pay** vs **decrement on confirmed pay** — **no reservation tables in V1**.
+
+### 30.9 Tests
+
+`src/modules/stock/*.test.ts`, extended `orders.service.test.ts` (deduct, insufficient, idempotent replay), menu test for `isInStock`.
+
+---
+
+---
+
+## 31. ORDERS PHASE B (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-14)  
+> **Module home:** `src/modules/orders/lifecycle/`
+
+### 31.1 Schema
+
+| Addition | Purpose |
+|----------|---------|
+| `orders.stock_restored_at` | Exactly-once stock restoration marker |
+| `order_cancellation_requests` | One row per order (unique `order_id`); status `PENDING` / `APPROVED` / `REJECTED` |
+| Migration | `20261014020000_add_orders_phase_b` |
+
+### 31.2 Branch accept / decline
+
+| Action | API | Roles | Stock |
+|--------|-----|-------|-------|
+| Accept | `POST /api/admin/orders/:orderId/accept` | ADMIN (any), MANAGER/EMPLOYEE (assigned) | No change (already consumed at create) |
+| Decline | `POST /api/admin/orders/:orderId/decline` | Same | **Restore once** |
+
+Accept: `branchAcceptanceStatus=ACCEPTED`, `orderStatus=CONFIRMED`.  
+Decline: `DECLINED`, `orderStatus=CANCELLED`, optional `reason` body.
+
+### 31.3 Lazy 10-minute timeout
+
+**`ensureBranchAcceptanceDeadline`** runs inside transactions before reads/mutations (detail, accept, decline, cancel, cancellation request/review). When `AWAITING_RESPONSE` and `now >= branch_response_deadline_at`, atomically sets `TIMED_OUT`, `CANCELLED`, `branch_response_missed_at`, restores stock **once**, writes `order_status_events` (`actor_role_key=SYSTEM`).
+
+**No cron/worker in V1** — background enforcement may be added later.
+
+### 31.4 Customer cancellation
+
+| Window | API | Effect |
+|--------|-----|--------|
+| ≤ **3 minutes** from `created_at` (server time) | `POST /api/orders/:orderId/cancel` | `CANCELLED` + restore stock once |
+| After 3 minutes | `POST /api/orders/:orderId/cancellation-request` | `PENDING` request only; order stays active |
+| Staff approve | `POST /api/admin/orders/:orderId/cancellation-request/approve` | ADMIN/MANAGER assigned → `CANCELLED` + restore once |
+| Staff reject | `POST .../reject` | Request `REJECTED`; order unchanged; **no** second request allowed (V1) |
+
+### 31.5 Stock restoration
+
+**`restoreOrderStockOnce`** claims `stock_restored_at` via conditional `updateMany`, then **`restoreBranchProductStock`** (row locks, productId sort). Same transaction as lifecycle transition.
+
+### 31.6 Concurrency
+
+Order row: **`SELECT … FOR UPDATE`** before transitions. State changes use conditional **`updateMany`** on expected status/acceptance. Prevents double accept/decline/cancel and double stock restore.
+
+### 31.7 DTOs (additive)
+
+Customer detail: `canCancelDirectly`, `canRequestCancellation`, `cancellationRequest`.  
+ERP detail: `canAccept`, `canDecline`, `canApproveCancellation`, `canRejectCancellation`, plus admin cancellation fields.
+
+### 31.8 Dev auto-PAID / refunds
+
+Cancel/decline/timeout/approved cancellation **do not** fake refunds or set `REFUNDED`. Real refund execution deferred until payment gateway integration.
+
+### 31.9 Tests
+
+`src/modules/orders/lifecycle/*.test.ts` — lifecycle rules, restore once, accept/decline/timeout/cancel/request/review; Phase A + Stock V1 regression suites remain green.
+
+---
+
+*End of master technical documentation (v1.29.0 — Orders Phase B implemented).*

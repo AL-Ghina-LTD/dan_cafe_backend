@@ -2,13 +2,14 @@ import type { Express, Request, Response } from 'express';
 import swaggerUi from 'swagger-ui-express';
 
 import { getSurfaceOpenApiDocument } from './openApiSurfaces';
+import { applySwaggerTryItOutServers } from './swaggerServers';
 import { SWAGGER_SURFACES } from './surfaceMeta';
 import type { SwaggerSurfaceId } from './surfacePathRegistry';
 
 function sendSurfaceSpec(surface: SwaggerSurfaceId) {
   return (_req: Request, res: Response): void => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(getSurfaceOpenApiDocument(surface));
+    res.json(applySwaggerTryItOutServers(getSurfaceOpenApiDocument(surface)));
   };
 }
 

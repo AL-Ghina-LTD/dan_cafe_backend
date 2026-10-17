@@ -4,15 +4,26 @@ import { AuthError } from '../../modules/auth/errors';
 import { AuthConfigurationError } from '../../modules/auth/otp/config';
 import { BranchError } from '../../modules/branches/errors';
 import { MenuError } from '../../modules/menu/errors';
+import { OrderError } from '../../modules/orders/errors';
+import { StockError } from '../../modules/stock/errors';
 import { StaffError } from '../../modules/staff/errors';
 import { TenantResolutionError } from '../../tenant/errors';
 
-type DomainError = AuthError | BranchError | MenuError | StaffError | TenantResolutionError;
+type DomainError =
+  | AuthError
+  | BranchError
+  | MenuError
+  | OrderError
+  | StockError
+  | StaffError
+  | TenantResolutionError;
 
 const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
   AuthError,
   BranchError,
   MenuError,
+  OrderError,
+  StockError,
   StaffError,
   TenantResolutionError,
 ];

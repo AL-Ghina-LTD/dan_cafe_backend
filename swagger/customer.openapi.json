@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe Customer API",
     "description": "Customer mobile application (Flutter). Phone OTP authentication, branches, and branch menu. Tenant: production API hostname; local dev: X-Organization-Slug header.",
-    "version": "1.13.0"
+    "version": "1.16.0"
   },
   "servers": [
     {
@@ -31,6 +31,10 @@
     {
       "name": "StaffAuth",
       "description": "Organization staff/admin email + password (tenant-scoped; shared React portal)"
+    },
+    {
+      "name": "CustomerOrders",
+      "description": "Customer pickup orders (tenant + Bearer CUSTOMER)"
     }
   ],
   "paths": {
@@ -634,6 +638,281 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders": {
+      "post": {
+        "tags": [
+          "CustomerOrders"
+        ],
+        "operationId": "createCustomerOrder",
+        "summary": "Create pickup order",
+        "description": "Requires CUSTOMER JWT and Idempotency-Key header. Prices are calculated server-side (VAT-inclusive). Validates branch_products.isAvailable and numeric branch stock. Development: successful create marks payment as PAID and decrements stock atomically.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay — existing order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailSuccess"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Order created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or business rule error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency key reuse conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "CustomerOrders"
+        ],
+        "operationId": "listCustomerOrders",
+        "summary": "List own orders",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrderListSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}": {
+      "get": {
+        "tags": [
+          "CustomerOrders"
+        ],
+        "operationId": "getCustomerOrderById",
+        "summary": "Get own order detail",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailSuccess"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}/cancel": {
+      "post": {
+        "tags": [
+          "CustomerOrders"
+        ],
+        "operationId": "postCustomerOrderCancel",
+        "summary": "Direct cancel within 3 minutes of order creation (restores stock; no fake refund)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrderDetailSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}/cancellation-request": {
+      "post": {
+        "tags": [
+          "CustomerOrders"
+        ],
+        "operationId": "postCustomerOrderCancellationRequest",
+        "summary": "Request cancellation after direct 3-minute window (order stays active until staff review)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancellationRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cancellation request created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrderDetailSuccess"
                 }
               }
             }
@@ -1247,7 +1526,8 @@
           "nameEn",
           "nameAr",
           "price",
-          "isAvailable"
+          "isAvailable",
+          "isInStock"
         ],
         "properties": {
           "id": {
@@ -1280,7 +1560,12 @@
             "example": "18.00"
           },
           "isAvailable": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Branch manual offering flag"
+          },
+          "isInStock": {
+            "type": "boolean",
+            "description": "True when sellable stock > 0; exact quantity not exposed"
           }
         }
       },
@@ -1367,6 +1652,478 @@
           },
           "data": {
             "$ref": "#/components/schemas/CustomerBranchMenuData"
+          }
+        }
+      },
+      "OrderErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateOrderLineBody": {
+        "type": "object",
+        "required": [
+          "productId",
+          "quantity"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      },
+      "CreateOrderBody": {
+        "type": "object",
+        "required": [
+          "branchId",
+          "pickupAt",
+          "items"
+        ],
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pickupAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC ISO8601; 5-minute increments"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/CreateOrderLineBody"
+            }
+          },
+          "customerNote": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        }
+      },
+      "OrderItemPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "productCode",
+          "productNameEn",
+          "productNameAr",
+          "unitPrice",
+          "quantity",
+          "lineTotal",
+          "sortOrder"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": "string"
+          },
+          "productNameEn": {
+            "type": "string"
+          },
+          "productNameAr": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "18.00"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "lineTotal": {
+            "type": "string",
+            "example": "36.00"
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        }
+      },
+      "OrderStatusEventPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "toStatus",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actorRoleKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrderPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderNumber",
+          "branchId",
+          "status",
+          "paymentStatus",
+          "branchAcceptanceStatus",
+          "currencyCode",
+          "subtotal",
+          "total",
+          "pickupAt",
+          "branchTimezone",
+          "branchCode",
+          "branchNameEn",
+          "branchNameAr",
+          "createdAt",
+          "updatedAt",
+          "items",
+          "statusEvents"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "example": "DC-261014-000001"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "branchAcceptanceStatus": {
+            "type": "string"
+          },
+          "branchResponseDeadlineAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "branchAcceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "branchDeclinedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "branchResponseMissedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string",
+            "example": "SAR"
+          },
+          "subtotal": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "pickupAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "branchTimezone": {
+            "type": "string"
+          },
+          "branchCode": {
+            "type": "string"
+          },
+          "branchNameEn": {
+            "type": "string"
+          },
+          "branchNameAr": {
+            "type": "string"
+          },
+          "customerNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemPublic"
+            }
+          },
+          "statusEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusEventPublic"
+            }
+          }
+        }
+      },
+      "OrderSummaryPublic": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderPublic"
+          },
+          {
+            "type": "object",
+            "required": [
+              "itemCount"
+            ],
+            "properties": {
+              "itemCount": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "maxItems": 0,
+                "items": {
+                  "$ref": "#/components/schemas/OrderItemPublic"
+                }
+              },
+              "statusEvents": {
+                "type": "array",
+                "maxItems": 0,
+                "items": {
+                  "$ref": "#/components/schemas/OrderStatusEventPublic"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "CancelOrderBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        }
+      },
+      "CancellationRequestBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          }
+        }
+      },
+      "OrderCancellationRequestPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "requestedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "requestedReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "CustomerOrderPublic": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderPublic"
+          },
+          {
+            "type": "object",
+            "required": [
+              "canCancelDirectly",
+              "canRequestCancellation"
+            ],
+            "properties": {
+              "cancellationRequest": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/OrderCancellationRequestPublic"
+                  }
+                ]
+              },
+              "canCancelDirectly": {
+                "type": "boolean"
+              },
+              "canRequestCancellation": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "CustomerOrderDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerOrderPublic"
+          }
+        }
+      },
+      "OrderDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerOrderPublic"
+          }
+        }
+      },
+      "CustomerOrderListData": {
+        "type": "object",
+        "required": [
+          "orders",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderSummaryPublic"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "CustomerOrderListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerOrderListData"
           }
         }
       }

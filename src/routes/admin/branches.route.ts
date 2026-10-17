@@ -10,6 +10,10 @@ import {
   getAdminBranchProducts,
   putAdminBranchProduct,
 } from '../../controller/admin/menu/branchProducts/adminBranchProducts.controller';
+import {
+  getAdminBranchStock,
+  putAdminBranchProductStock,
+} from '../../controller/admin/stock/adminBranchStock.controller';
 import { orgAccessJwtMiddleware } from '../../middleware/auth/orgAccessJwt.middleware';
 import {
   requireOrganizationAdminMiddleware,
@@ -22,10 +26,16 @@ import {
   updateBranchBodySchema,
 } from '../../schema/branches/branches.schema';
 import { upsertBranchProductBodySchema } from '../../schema/menu/branchProduct.schema';
+import {
+  branchStockParamsSchema,
+  branchStockProductParamsSchema,
+  setBranchProductStockBodySchema,
+} from '../../schema/stock/stock.schema';
 
 const router = Router();
 
 const requireAdminOrManager = requireRoleMiddleware('ADMIN', 'MANAGER');
+const requireStaffStockReader = requireRoleMiddleware('ADMIN', 'MANAGER', 'EMPLOYEE');
 
 router.get('/', orgAccessJwtMiddleware, requireAdminOrManager, getAdminBranches);
 
@@ -50,6 +60,25 @@ router.put(
   requireAdminOrManager,
   validateRequest('menu', { body: upsertBranchProductBodySchema }),
   putAdminBranchProduct,
+);
+
+router.get(
+  '/:branchId/stock',
+  orgAccessJwtMiddleware,
+  requireStaffStockReader,
+  validateRequest('stock', { params: branchStockParamsSchema }),
+  getAdminBranchStock,
+);
+
+router.put(
+  '/:branchId/stock/:productId',
+  orgAccessJwtMiddleware,
+  requireAdminOrManager,
+  validateRequest('stock', {
+    params: branchStockProductParamsSchema,
+    body: setBranchProductStockBodySchema,
+  }),
+  putAdminBranchProductStock,
 );
 
 router.patch(

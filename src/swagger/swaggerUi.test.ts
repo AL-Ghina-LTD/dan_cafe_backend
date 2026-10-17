@@ -58,4 +58,18 @@ describe('Swagger UI multi-definition', () => {
       await close();
     }
   });
+
+  it('ERP spec defaults Try it out to the current host', async () => {
+    const { baseUrl, close } = await startTestApp();
+    try {
+      const res = await fetch(`${baseUrl}/api-docs/erp.json`);
+      assert.equal(res.status, 200);
+      const doc = (await res.json()) as {
+        servers?: Array<{ url?: string; description?: string }>;
+      };
+      assert.equal(doc.servers?.[0]?.url, '/');
+    } finally {
+      await close();
+    }
+  });
 });

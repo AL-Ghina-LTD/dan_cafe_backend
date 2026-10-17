@@ -16,6 +16,11 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/branches/{id}': ['customer'],
   '/api/branches/{branchId}/menu': ['customer'],
 
+  '/api/orders': ['customer'],
+  '/api/orders/{orderId}': ['customer'],
+  '/api/orders/{orderId}/cancel': ['customer'],
+  '/api/orders/{orderId}/cancellation-request': ['customer'],
+
   '/api/auth/staff/login': ['erp'],
   '/api/auth/staff/me': ['erp'],
 
@@ -24,6 +29,8 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/admin/branches/{id}/status': ['erp'],
   '/api/admin/branches/{branchId}/products': ['erp'],
   '/api/admin/branches/{branchId}/products/{productId}': ['erp'],
+  '/api/admin/branches/{branchId}/stock': ['erp'],
+  '/api/admin/branches/{branchId}/stock/{productId}': ['erp'],
 
   '/api/admin/categories': ['erp'],
   '/api/admin/categories/{id}': ['erp'],
@@ -32,6 +39,13 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/admin/products': ['erp'],
   '/api/admin/products/{id}': ['erp'],
   '/api/admin/products/{id}/status': ['erp'],
+
+  '/api/admin/orders': ['erp'],
+  '/api/admin/orders/{orderId}': ['erp'],
+  '/api/admin/orders/{orderId}/accept': ['erp'],
+  '/api/admin/orders/{orderId}/decline': ['erp'],
+  '/api/admin/orders/{orderId}/cancellation-request/approve': ['erp'],
+  '/api/admin/orders/{orderId}/cancellation-request/reject': ['erp'],
 
   '/api/admin/staff': ['erp'],
   '/api/admin/staff/{staffId}': ['erp'],

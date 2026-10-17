@@ -55,6 +55,11 @@ model OrganizationUser {
   otpChallenges          OtpChallenge[]
   refreshTokens          RefreshToken[]
   staffBranchAssignments StaffBranchAssignment[]
+  customerOrders                 Order[]                      @relation("CustomerOrders")
+  orderStatusEventsActed         OrderStatusEvent[]           @relation("OrderStatusEventActor")
+  cancellationRequests           OrderCancellationRequest[]   @relation("CustomerCancellationRequests")
+  cancellationRequestsReviewed   OrderCancellationRequest[]   @relation("ReviewedCancellationRequests")
+  orderCreateIdempotencyKeys     OrderCreateIdempotencyKey[]
 
   @@index([status])
   @@map("users")
@@ -173,6 +178,7 @@ model Branch {
   openingHours           BranchOpeningHour[]
   staffBranchAssignments StaffBranchAssignment[]
   branchProducts         BranchProduct[]
+  orders                 Order[]
 
   @@index([status, sortOrder])
   @@map("branches")
@@ -251,6 +257,7 @@ model Product {
 
   category       Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   branchProducts BranchProduct[]
+  orderItems     OrderItem[]
 
   @@index([categoryId, isActive, sortOrder])
   @@index([isActive])
@@ -269,9 +276,182 @@ model BranchProduct {
 
   branch  Branch  @relation(fields: [branchId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stock   BranchProductStock?
 
   @@unique([branchId, productId])
   @@index([branchId, isAvailable])
   @@index([productId])
   @@map("branch_products")
+}
+
+// --- STOCK V1: sellable quantity per branch product (organization DB) ---
+
+model BranchProductStock {
+  id              String   @id @default(uuid()) @db.Uuid
+  branchProductId String   @unique @map("branch_product_id") @db.Uuid
+  quantity        Int      @default(0)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  branchProduct BranchProduct @relation(fields: [branchProductId], references: [id], onDelete: Cascade)
+
+  @@index([branchProductId])
+  @@map("branch_product_stock")
+}
+
+// --- ORDERS V1 Phase A (organization DB) ---
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum BranchAcceptanceStatus {
+  AWAITING_RESPONSE
+  ACCEPTED
+  DECLINED
+  TIMED_OUT
+}
+
+enum CancellationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Order {
+  id                       String                 @id @default(uuid()) @db.Uuid
+  orderNumber              String                 @unique @map("order_number") @db.VarChar(32)
+  customerUserId           String                 @map("customer_user_id") @db.Uuid
+  branchId                 String                 @map("branch_id") @db.Uuid
+  status                   OrderStatus            @default(PENDING)
+  paymentStatus            PaymentStatus          @default(UNPAID) @map("payment_status")
+  branchAcceptanceStatus   BranchAcceptanceStatus @default(AWAITING_RESPONSE) @map("branch_acceptance_status")
+  branchResponseDeadlineAt DateTime?              @map("branch_response_deadline_at") @db.Timestamptz(3)
+  branchAcceptedAt         DateTime?              @map("branch_accepted_at") @db.Timestamptz(3)
+  branchDeclinedAt         DateTime?              @map("branch_declined_at") @db.Timestamptz(3)
+  branchResponseMissedAt   DateTime?              @map("branch_response_missed_at") @db.Timestamptz(3)
+  currencyCode             String                 @default("SAR") @map("currency_code") @db.Char(3)
+  subtotalAmountMinor      Int                    @map("subtotal_amount_minor")
+  totalAmountMinor         Int                    @map("total_amount_minor")
+  pickupAt                 DateTime               @map("pickup_at") @db.Timestamptz(3)
+  branchTimezone           String                 @map("branch_timezone") @db.VarChar(64)
+  branchCode               String                 @map("branch_code") @db.VarChar(32)
+  branchNameEn             String                 @map("branch_name_en") @db.VarChar(255)
+  branchNameAr             String                 @map("branch_name_ar") @db.VarChar(255)
+  customerNote             String?                @map("customer_note") @db.Text
+  cancelledAt              DateTime?              @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason       String?                @map("cancellation_reason") @db.Text
+  paidAt                   DateTime?              @map("paid_at") @db.Timestamptz(3)
+  refundOutcome            String?                @map("refund_outcome") @db.VarChar(32)
+  stockRestoredAt          DateTime?              @map("stock_restored_at") @db.Timestamptz(3)
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer              OrganizationUser            @relation("CustomerOrders", fields: [customerUserId], references: [id], onDelete: Restrict)
+  branch                Branch                      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  items                 OrderItem[]
+  statusEvents          OrderStatusEvent[]
+  idempotencyKey        OrderCreateIdempotencyKey?
+  cancellationRequest   OrderCancellationRequest?
+
+  @@index([customerUserId, createdAt(sort: Desc)])
+  @@index([branchId, status, pickupAt])
+  @@index([branchId, branchAcceptanceStatus, branchResponseDeadlineAt])
+  @@index([paymentStatus])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                    String   @id @default(uuid()) @db.Uuid
+  orderId               String   @map("order_id") @db.Uuid
+  productId             String   @map("product_id") @db.Uuid
+  productCode           String   @map("product_code") @db.VarChar(64)
+  productNameEn         String   @map("product_name_en") @db.VarChar(255)
+  productNameAr         String   @map("product_name_ar") @db.VarChar(255)
+  unitPriceAmountMinor  Int      @map("unit_price_amount_minor")
+  quantity              Int      @db.SmallInt
+  lineTotalAmountMinor  Int      @map("line_total_amount_minor")
+  sortOrder             Int      @default(0) @map("sort_order") @db.SmallInt
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderStatusEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  orderId       String       @map("order_id") @db.Uuid
+  fromStatus    OrderStatus? @map("from_status")
+  toStatus      OrderStatus  @map("to_status")
+  actorUserId   String?      @map("actor_user_id") @db.Uuid
+  actorRoleKey  String?      @map("actor_role_key") @db.VarChar(64)
+  note          String?      @db.Text
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor OrganizationUser?  @relation("OrderStatusEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt(sort: Asc)])
+  @@map("order_status_events")
+}
+
+model OrderCreateIdempotencyKey {
+  id                 String   @id @default(uuid()) @db.Uuid
+  customerUserId     String   @map("customer_user_id") @db.Uuid
+  idempotencyKey     String   @map("idempotency_key") @db.VarChar(128)
+  requestFingerprint String   @map("request_fingerprint") @db.Char(64)
+  orderId            String   @unique @map("order_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt          DateTime? @map("expires_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation(fields: [customerUserId], references: [id], onDelete: Cascade)
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([customerUserId, idempotencyKey])
+  @@map("order_create_idempotency_keys")
+}
+
+model OrderNumberDailySequence {
+  sequenceDate DateTime @id @map("sequence_date") @db.Date
+  lastValue    Int      @map("last_value")
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("order_number_daily_sequences")
+}
+
+model OrderCancellationRequest {
+  id               String                    @id @default(uuid()) @db.Uuid
+  orderId          String                    @unique @map("order_id") @db.Uuid
+  customerUserId   String                    @map("customer_user_id") @db.Uuid
+  status           CancellationRequestStatus
+  requestedReason  String?                   @map("requested_reason") @db.Text
+  requestedAt      DateTime                  @map("requested_at") @db.Timestamptz(3)
+  reviewedByUserId String?                   @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt       DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote       String?                   @map("review_note") @db.Text
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer OrganizationUser @relation("CustomerCancellationRequests", fields: [customerUserId], references: [id], onDelete: Restrict)
+  reviewer OrganizationUser? @relation("ReviewedCancellationRequests", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, requestedAt])
+  @@map("order_cancellation_requests")
 }

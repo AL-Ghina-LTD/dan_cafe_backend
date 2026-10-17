@@ -267,6 +267,12 @@ dan_cafe_backend/
 │   │   │   │   └── migration.sql
 │   │   │   ├── 20261006060000_add_branch_products/
 │   │   │   │   └── migration.sql
+│   │   │   ├── 20261014000000_add_orders_v1_phase_a/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261014010000_add_branch_product_stock/
+│   │   │   │   └── migration.sql
+│   │   │   ├── 20261014020000_add_orders_phase_b/
+│   │   │   │   └── migration.sql
 │   │   │   └── migration_lock.toml
 │   │   ├── prisma.config.ts
 │   │   ├── schema.prisma
@@ -300,6 +306,10 @@ dan_cafe_backend/
 │   │   │   │   ├── branchProducts/adminBranchProducts.controller.ts
 │   │   │   │   ├── categories/adminCategories.controller.ts
 │   │   │   │   └── products/adminProducts.controller.ts
+│   │   │   ├── orders/
+│   │   │   │   └── adminOrders.controller.ts
+│   │   │   ├── stock/
+│   │   │   │   └── adminBranchStock.controller.ts
 │   │   │   └── staff/
 │   │   │       └── staff.controller.ts
 │   │   ├── staff/auth/
@@ -307,16 +317,20 @@ dan_cafe_backend/
 │   │   │   └── staffLogin.controller.ts
 │   │   └── customer/
 │   │       ├── auth/                     # OTP + GET /me
-│   │       └── branches/branches.controller.ts
+│   │       ├── branches/branches.controller.ts
+│   │       └── orders/orders.controller.ts
 │   ├── middleware/
 │   │   ├── auth/orgAccessJwt.middleware.ts (+ test)
-│   │   ├── authorization/                # staff RBAC, branchAccess
+│   │   ├── authorization/                # staff RBAC, branchAccess, customerAuthorization
 │   │   ├── validation/                   # validateRequest, joiDomainError (+ test)
 │   │   └── error/controllerError.ts
 │   ├── modules/
 │   │   ├── auth/                         # customer/staff/token domain (no controllers)
 │   │   ├── branches/                     # customer + admin branch services
 │   │   ├── menu/                         # catalog, branch_products, customer menu
+│   │   ├── orders/                       # ORDERS V1 Phase A–B (create, lifecycle, admin read)
+│   │   │   └── lifecycle/                # accept/decline/timeout/cancel/cancellation review
+│   │   ├── stock/                        # branch_product_stock V1 (ERP + order consume)
 │   │   └── staff/                        # admin staff provisioning (service + errors + dto)
 │   ├── routes/
 │   │   ├── index.ts
@@ -325,12 +339,16 @@ dan_cafe_backend/
 │   │   ├── admin/branches.route.ts       # includes branch-products admin routes
 │   │   ├── admin/categories.route.ts
 │   │   ├── admin/products.route.ts
+│   │   ├── admin/orders.route.ts
 │   │   ├── admin/staff.route.ts
-│   │   └── customer/branches.route.ts
+│   │   ├── customer/branches.route.ts
+│   │   └── customer/orders.route.ts
 │   ├── schema/
 │   │   ├── auth/customerAuth.schema.ts, staffAuth.schema.ts
 │   │   ├── branches/branches.schema.ts, openingHours.schema.ts
 │   │   ├── menu/                         # category, product, branchProduct, shared
+│   │   ├── orders/orders.schema.ts
+│   │   ├── stock/stock.schema.ts
 │   │   └── staff/staff.schema.ts
 │   ├── swagger/
 │   │   ├── README.md

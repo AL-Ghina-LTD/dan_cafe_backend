@@ -7,6 +7,7 @@ import { MenuError } from '../errors';
 import { parseMenuIdParam } from '../parseMenuId';
 import { assertCanManageBranchProducts } from './branchProductAccess';
 import type { UpsertBranchProductPayload } from './branchProductInput';
+import { ensureBranchProductStockRow } from '../../stock/ensureBranchProductStockRow';
 import { toBranchProductAdminItem } from './branchProductDto';
 
 const productInclude = {
@@ -69,19 +70,23 @@ export async function upsertAdminBranchProduct(input: {
     }
   }
 
-  const row = await input.organizationPrisma.branchProduct.upsert({
-    where: { branchId_productId: { branchId, productId } },
-    create: {
-      branchId,
-      productId,
-      isAvailable: input.payload.isAvailable,
-    },
-    update: {
-      isAvailable: input.payload.isAvailable,
-    },
-    include: {
-      product: { include: productInclude },
-    },
+  const row = await input.organizationPrisma.$transaction(async (tx) => {
+    const branchProduct = await tx.branchProduct.upsert({
+      where: { branchId_productId: { branchId, productId } },
+      create: {
+        branchId,
+        productId,
+        isAvailable: input.payload.isAvailable,
+      },
+      update: {
+        isAvailable: input.payload.isAvailable,
+      },
+      include: {
+        product: { include: productInclude },
+      },
+    });
+    await ensureBranchProductStockRow(tx, branchProduct.id);
+    return branchProduct;
   });
 
   return toBranchProductAdminItem(row.product, { isAvailable: row.isAvailable });
