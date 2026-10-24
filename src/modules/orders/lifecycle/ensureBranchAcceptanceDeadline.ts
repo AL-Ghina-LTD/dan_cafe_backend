@@ -10,6 +10,8 @@ import { ORDER_LIFECYCLE_SYSTEM_ACTOR_ROLE } from './constants';
 import { orderDetailInclude } from '../orderInclude';
 import type { LockedOrder } from './lockOrderForUpdate';
 import { restoreOrderStockOnce } from './restoreOrderStockOnce';
+import { restoreCupRewardOnce } from '../../cupRewards/restoreCupRewardOnce.service';
+import { restoreLoyaltyRedemptionOnce } from '../../loyalty/restoreLoyaltyRedemptionOnce.service';
 
 /**
  * Lazy timeout: if branch intake deadline passed, finalize TIMED_OUT + CANCELLED and restore stock once.
@@ -62,6 +64,8 @@ export async function ensureBranchAcceptanceDeadline(
 
   const withItems = { ...order, status: OrderStatus.CANCELLED, stockRestoredAt: order.stockRestoredAt };
   await restoreOrderStockOnce(tx, withItems, now);
+  await restoreLoyaltyRedemptionOnce(tx, withItems, now);
+  await restoreCupRewardOnce(tx, withItems, now);
 
   const reloaded = await tx.order.findUnique({
     where: { id: order.id },

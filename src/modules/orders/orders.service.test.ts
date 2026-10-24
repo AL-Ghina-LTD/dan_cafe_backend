@@ -12,6 +12,14 @@ import { listCustomerOrders } from './customer/listOrders.service';
 import { buildCreateOrderFingerprint } from './idempotency';
 import { OrderError } from './errors';
 import { DevelopmentAutoPaidSettlement } from './payment/orderPaymentSettlement.port';
+import {
+  attachCupMockToTx,
+  type CupMockState,
+} from '../cupRewards/cupRewardTestMock';
+import {
+  attachLoyaltyMockToTx,
+  type LoyaltyMockState,
+} from '../loyalty/loyaltyTestMock';
 
 const CUSTOMER_A = '11111111-1111-4111-8111-111111111111';
 const CUSTOMER_B = '22222222-2222-4222-8222-222222222222';
@@ -131,7 +139,20 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
     nameAr: '?????',
     price: { toFixed: () => '18.00' },
     isActive: true,
+    isCupRewardEligible: false,
     category: { isActive: true },
+  };
+
+  const cupState: CupMockState = {
+    settings: new Map(),
+    accounts: [],
+    transactions: [],
+  };
+
+  const loyaltyState: LoyaltyMockState = {
+    settings: new Map(),
+    wallets: [],
+    transactions: [],
   };
 
   const tx = {
@@ -206,6 +227,14 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
           currencyCode: 'SAR',
           subtotalAmountMinor: args.data.subtotalAmountMinor,
           totalAmountMinor: args.data.totalAmountMinor,
+          loyaltyPointsRedeemed: args.data.loyaltyPointsRedeemed ?? 0,
+          loyaltyDiscountMinor: args.data.loyaltyDiscountMinor ?? 0,
+          cupRewardUsed: args.data.cupRewardUsed ?? false,
+          cupRewardDiscountMinor: args.data.cupRewardDiscountMinor ?? 0,
+          cupRewardProductId: args.data.cupRewardProductId ?? null,
+          cupRewardProductNameEn: args.data.cupRewardProductNameEn ?? null,
+          cupRewardProductNameAr: args.data.cupRewardProductNameAr ?? null,
+          cupRewardOrderItemId: args.data.cupRewardOrderItemId ?? null,
           pickupAt: args.data.pickupAt,
           branchTimezone: args.data.branchTimezone,
           branchCode: args.data.branchCode,
@@ -284,6 +313,9 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
       },
     },
   };
+
+  attachLoyaltyMockToTx(tx, loyaltyState);
+  attachCupMockToTx(tx, cupState);
 
   const prisma = {
     $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),

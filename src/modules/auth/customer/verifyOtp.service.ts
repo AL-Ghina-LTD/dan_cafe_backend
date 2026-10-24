@@ -16,6 +16,7 @@ import { normalizePhoneToE164 } from '../phone/normalizePhone';
 import { resolveDefaultPhoneRegion } from '../phone/phoneRegion';
 import { generateRefreshTokenPair } from '../refresh/generateRefreshToken';
 import { getRefreshTokenTtlMs } from '../refresh/refreshToken.config';
+import { createCustomerMembershipForUser } from '../../membership/createCustomerMembership.service';
 import { toCustomerPublicUser, type CustomerPublicUser } from './publicUser';
 
 const UUID_RE =
@@ -241,6 +242,7 @@ async function resolveUserAfterVerifiedOtp(
           roleId: customerRoleId,
         },
       });
+      await createCustomerMembershipForUser(tx, user.id, now);
       return { user, flow: 'registration', roles: [CUSTOMER_ROLE_KEY] };
     } catch (error) {
       if (isPrismaUniqueViolation(error)) {

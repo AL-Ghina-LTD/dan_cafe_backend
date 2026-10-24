@@ -23,6 +23,7 @@ export type ProductPublic = {
   imageUrl: string | null;
   price: string;
   isActive: boolean;
+  isCupRewardEligible: boolean;
   sortOrder: number;
   category: ProductCategorySummary;
 };
@@ -38,6 +39,7 @@ export function toProductPublic(product: ProductWithCategorySummary): ProductPub
     imageUrl: product.imageUrl,
     price: formatMoneyValue(product.price),
     isActive: product.isActive,
+    isCupRewardEligible: product.isCupRewardEligible,
     sortOrder: product.sortOrder,
     category: product.category,
   };

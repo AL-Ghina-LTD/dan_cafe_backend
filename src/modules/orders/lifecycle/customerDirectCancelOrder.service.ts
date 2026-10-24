@@ -10,6 +10,8 @@ import { ensureBranchAcceptanceDeadline } from './ensureBranchAcceptanceDeadline
 import { isWithinDirectCancelWindow } from './orderLifecycleRules';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
 import { restoreOrderStockOnce } from './restoreOrderStockOnce';
+import { restoreCupRewardOnce } from '../../cupRewards/restoreCupRewardOnce.service';
+import { restoreLoyaltyRedemptionOnce } from '../../loyalty/restoreLoyaltyRedemptionOnce.service';
 
 export async function cancelCustomerOrderDirect(input: {
   organizationPrisma: OrganizationPrismaClient;
@@ -79,6 +81,8 @@ export async function cancelCustomerOrderDirect(input: {
 
     const reloaded = await lockOrderForUpdateById(tx, order.id);
     await restoreOrderStockOnce(tx, reloaded, now);
+    await restoreLoyaltyRedemptionOnce(tx, reloaded, now);
+    await restoreCupRewardOnce(tx, reloaded, now);
 
     const finalOrder = await lockOrderForUpdateById(tx, order.id);
     return { order: toCustomerOrderPublic(finalOrder, now), changed: true };

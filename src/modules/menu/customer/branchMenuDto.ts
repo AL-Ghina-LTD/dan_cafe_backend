@@ -20,6 +20,7 @@ export type CustomerMenuProduct = {
   isAvailable: boolean;
   /** True when sellable stock quantity > 0 (exact quantity is not exposed). */
   isInStock: boolean;
+  isCupRewardEligible: boolean;
 };
 
 export type CustomerMenuCategory = {
@@ -35,7 +36,7 @@ export type CustomerBranchMenu = {
   categories: CustomerMenuCategory[];
 };
 
-type MenuProductRow = {
+export type MenuProductRow = {
   id: string;
   code: string;
   nameEn: string;
@@ -56,7 +57,24 @@ type MenuProductRow = {
   };
   isAvailable: boolean;
   stockQuantity: number;
+  isCupRewardEligible: boolean;
 };
+
+export function toCustomerMenuProduct(row: MenuProductRow): CustomerMenuProduct {
+  return {
+    id: row.id,
+    code: row.code,
+    nameEn: row.nameEn,
+    nameAr: row.nameAr,
+    descriptionEn: row.descriptionEn,
+    descriptionAr: row.descriptionAr,
+    imageUrl: row.imageUrl,
+    price: formatMoneyValue(row.price),
+    isAvailable: row.isAvailable,
+    isInStock: row.isAvailable && row.stockQuantity > 0,
+    isCupRewardEligible: row.isCupRewardEligible,
+  };
+}
 
 export function buildCustomerBranchMenu(
   branch: CustomerMenuBranch,
@@ -76,18 +94,7 @@ export function buildCustomerBranchMenu(
       };
       categoryMap.set(row.category.id, category);
     }
-    category.products.push({
-      id: row.id,
-      code: row.code,
-      nameEn: row.nameEn,
-      nameAr: row.nameAr,
-      descriptionEn: row.descriptionEn,
-      descriptionAr: row.descriptionAr,
-      imageUrl: row.imageUrl,
-      price: formatMoneyValue(row.price),
-      isAvailable: row.isAvailable,
-      isInStock: row.isAvailable && row.stockQuantity > 0,
-    });
+    category.products.push(toCustomerMenuProduct(row));
   }
 
   const categories = [...categoryMap.values()]

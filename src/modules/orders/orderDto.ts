@@ -11,6 +11,9 @@ import {
   canStaffAcceptOrder,
   canStaffDeclineOrder,
   canStaffReviewCancellationPending,
+  canCompleteFulfillment,
+  canMarkReady,
+  canStartPreparing,
 } from './lifecycle/orderLifecycleRules';
 import { minorUnitsToMoneyString } from './money';
 
@@ -64,6 +67,14 @@ export type OrderPublic = {
   currencyCode: string;
   subtotal: string;
   total: string;
+  loyaltyPointsRedeemed: number;
+  loyaltyDiscount: string;
+  cupRewardUsed: boolean;
+  cupRewardDiscount: string;
+  cupRewardProductId: string | null;
+  cupRewardProductNameEn: string | null;
+  cupRewardProductNameAr: string | null;
+  cupRewardOrderItemId: string | null;
   pickupAt: string;
   branchTimezone: string;
   branchCode: string;
@@ -89,6 +100,11 @@ export type OrderAdminPublic = OrderPublic & {
   canDecline: boolean;
   canApproveCancellation: boolean;
   canRejectCancellation: boolean;
+  canStartPreparing: boolean;
+  canMarkReady: boolean;
+  canComplete: boolean;
+  /** Points earned on completion (from EARN ledger), when order is COMPLETED */
+  loyaltyPointsEarned?: number | null;
 };
 
 export type OrderDetailRow = Order & {
@@ -174,6 +190,14 @@ export function toOrderPublic(order: OrderDetailRow): OrderPublic {
     currencyCode: order.currencyCode,
     subtotal: minorUnitsToMoneyString(order.subtotalAmountMinor),
     total: minorUnitsToMoneyString(order.totalAmountMinor),
+    loyaltyPointsRedeemed: order.loyaltyPointsRedeemed ?? 0,
+    loyaltyDiscount: minorUnitsToMoneyString(order.loyaltyDiscountMinor ?? 0),
+    cupRewardUsed: order.cupRewardUsed ?? false,
+    cupRewardDiscount: minorUnitsToMoneyString(order.cupRewardDiscountMinor ?? 0),
+    cupRewardProductId: order.cupRewardProductId ?? null,
+    cupRewardProductNameEn: order.cupRewardProductNameEn ?? null,
+    cupRewardProductNameAr: order.cupRewardProductNameAr ?? null,
+    cupRewardOrderItemId: order.cupRewardOrderItemId ?? null,
     pickupAt: order.pickupAt.toISOString(),
     branchTimezone: order.branchTimezone,
     branchCode: order.branchCode,
@@ -199,7 +223,11 @@ export function toCustomerOrderPublic(order: OrderDetailRow, now: Date): OrderCu
   };
 }
 
-export function toAdminOrderPublic(order: OrderDetailRow, now: Date): OrderAdminPublic {
+export function toAdminOrderPublic(
+  order: OrderDetailRow,
+  now: Date,
+  extras?: { loyaltyPointsEarned?: number | null },
+): OrderAdminPublic {
   const base = toOrderPublic(order);
   return {
     ...base,
@@ -208,6 +236,10 @@ export function toAdminOrderPublic(order: OrderDetailRow, now: Date): OrderAdmin
     canDecline: canStaffDeclineOrder(order, now),
     canApproveCancellation: canStaffReviewCancellationPending(order, order.cancellationRequest),
     canRejectCancellation: canStaffReviewCancellationPending(order, order.cancellationRequest),
+    canStartPreparing: canStartPreparing(order),
+    canMarkReady: canMarkReady(order),
+    canComplete: canCompleteFulfillment(order),
+    loyaltyPointsEarned: extras?.loyaltyPointsEarned ?? undefined,
   };
 }
 

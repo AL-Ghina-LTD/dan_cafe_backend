@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe Platform Super Admin API",
     "description": "Platform / SaaS owner APIs (organizations, provisioning, subscriptions). Separate from organization ADMIN. Only documented endpoints that exist today are included.",
-    "version": "1.16.0"
+    "version": "1.23.0"
   },
   "servers": [
     {

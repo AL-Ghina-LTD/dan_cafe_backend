@@ -4,14 +4,27 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client-platform';
 import { Pool } from 'pg';
 
-/** Stable tenant slug  idempotent seed key (unique in `organizations.slug`). */
+/** Stable tenant slug ? idempotent seed key (unique in `organizations.slug`). */
 export const DAN_CAFE_ORGANIZATION_SLUG = 'dan-cafe';
 
-/**
- * Development API hostname for Dan Cafe (production hostname TBD  not a real public domain).
- * Used for platform tenant resolution testing until DNS is confirmed.
- */
+/** Local API hostname for tenant resolution in development. */
 export const DAN_CAFE_API_HOSTNAME_DEV = 'api.dan-cafe.local';
+
+/** Default API hostnames (purpose API) ? override with PLATFORM_API_HOSTNAMES (comma-separated). */
+const DEFAULT_PLATFORM_API_HOSTNAMES = [
+  DAN_CAFE_API_HOSTNAME_DEV,
+  'dan-cafe-backend-dev.onrender.com',
+] as const;
+
+function parsePlatformApiHostnames(): string[] {
+  const raw = process.env.PLATFORM_API_HOSTNAMES;
+  const fromEnv = raw
+    ?.split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  const merged = fromEnv?.length ? fromEnv : [...DEFAULT_PLATFORM_API_HOSTNAMES];
+  return [...new Set(merged)];
+}
 
 const platformDatabaseUrl = process.env.PLATFORM_DATABASE_URL;
 if (!platformDatabaseUrl) {
@@ -37,18 +50,6 @@ async function main(): Promise<void> {
     update: {},
   });
 
-  const domain = await prisma.organizationDomain.upsert({
-    where: { hostname: DAN_CAFE_API_HOSTNAME_DEV },
-    create: {
-      organizationId: organization.id,
-      hostname: DAN_CAFE_API_HOSTNAME_DEV,
-      isPrimary: true,
-      purpose: 'API',
-      status: 'ACTIVE',
-    },
-    update: {},
-  });
-
   console.log(
     JSON.stringify({
       action: 'platform_seed_organization',
@@ -61,16 +62,36 @@ async function main(): Promise<void> {
     }),
   );
 
-  console.log(
-    JSON.stringify({
-      action: 'platform_seed_organization_domain',
-      hostname: domain.hostname,
-      organizationId: domain.organizationId,
-      purpose: domain.purpose,
-      status: domain.status,
-      isPrimary: domain.isPrimary,
-    }),
-  );
+  const hostnames = parsePlatformApiHostnames();
+  for (let index = 0; index < hostnames.length; index += 1) {
+    const hostname = hostnames[index]!;
+    const domain = await prisma.organizationDomain.upsert({
+      where: { hostname },
+      create: {
+        organizationId: organization.id,
+        hostname,
+        isPrimary: index === 0,
+        purpose: 'API',
+        status: 'ACTIVE',
+      },
+      update: {
+        organizationId: organization.id,
+        purpose: 'API',
+        status: 'ACTIVE',
+      },
+    });
+
+    console.log(
+      JSON.stringify({
+        action: 'platform_seed_organization_domain',
+        hostname: domain.hostname,
+        organizationId: domain.organizationId,
+        purpose: domain.purpose,
+        status: domain.status,
+        isPrimary: domain.isPrimary,
+      }),
+    );
+  }
 }
 
 main()

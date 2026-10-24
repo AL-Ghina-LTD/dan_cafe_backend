@@ -15,6 +15,8 @@ import { appendOrderStatusEvent } from './appendOrderStatusEvent';
 import { ensureBranchAcceptanceDeadline } from './ensureBranchAcceptanceDeadline';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
 import { restoreOrderStockOnce } from './restoreOrderStockOnce';
+import { restoreCupRewardOnce } from '../../cupRewards/restoreCupRewardOnce.service';
+import { restoreLoyaltyRedemptionOnce } from '../../loyalty/restoreLoyaltyRedemptionOnce.service';
 
 export function assertStaffCanReviewCancellation(
   staff: StaffAuthorizationContext,
@@ -94,6 +96,8 @@ export async function approveAdminOrderCancellationRequest(input: {
     const reloaded = await lockOrderForUpdateById(tx, order.id);
     if (reloaded.paymentStatus === PaymentStatus.PAID) {
       await restoreOrderStockOnce(tx, reloaded, now);
+      await restoreLoyaltyRedemptionOnce(tx, reloaded, now);
+      await restoreCupRewardOnce(tx, reloaded, now);
     }
 
     const finalOrder = await lockOrderForUpdateById(tx, order.id);

@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe Customer API",
     "description": "Customer mobile application (Flutter). Phone OTP authentication, branches, and branch menu. Tenant: production API hostname; local dev: X-Organization-Slug header.",
-    "version": "1.16.0"
+    "version": "1.23.0"
   },
   "servers": [
     {
@@ -35,6 +35,14 @@
     {
       "name": "CustomerOrders",
       "description": "Customer pickup orders (tenant + Bearer CUSTOMER)"
+    },
+    {
+      "name": "CustomerMembership",
+      "description": "Customer membership identity and QR token (tenant + Bearer CUSTOMER)"
+    },
+    {
+      "name": "CustomerLoyalty",
+      "description": "Customer loyalty wallet balance and earn history (tenant + Bearer CUSTOMER)"
     }
   ],
   "paths": {
@@ -559,6 +567,52 @@
         }
       }
     },
+    "/api/branches/{branchId}/products/latest": {
+      "get": {
+        "tags": [
+          "Branches"
+        ],
+        "operationId": "getBranchLatestProducts",
+        "summary": "Latest products for a branch (newest first, max 5)",
+        "description": "Returns up to five most recently created products offered at the branch with the same availability rules as the branch menu (active product/category, branch offering isAvailable=true, stock reflected in isInStock).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Latest branch products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerBranchLatestProductsSuccess"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Branch not found or inactive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/branches/{id}": {
       "get": {
         "tags": [
@@ -624,6 +678,58 @@
         }
       }
     },
+    "/api/cup-rewards": {
+      "get": {
+        "tags": [
+          "CustomerCupRewards"
+        ],
+        "operationId": "getCustomerCupRewards",
+        "summary": "Get cup reward program summary",
+        "description": "Returns cup stamp progress, dynamic free-cup target, and available free cup rewards for the authenticated customer. Separate from loyalty points.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cup reward summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCupRewardSummarySuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -638,6 +744,189 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loyalty": {
+      "get": {
+        "tags": [
+          "CustomerLoyalty"
+        ],
+        "operationId": "getCustomerLoyalty",
+        "summary": "Get loyalty wallet summary",
+        "description": "Returns the authenticated customer's points balance and whether loyalty earning is currently enabled. Does not expose internal earning rates.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Loyalty summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerLoyaltySummarySuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loyalty/transactions": {
+      "get": {
+        "tags": [
+          "CustomerLoyalty"
+        ],
+        "operationId": "listCustomerLoyaltyTransactions",
+        "summary": "List loyalty earn history",
+        "description": "Paginated EARN transactions for the authenticated customer only, newest first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerLoyaltyTransactionListSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/membership": {
+      "get": {
+        "tags": [
+          "CustomerMembership"
+        ],
+        "operationId": "getCustomerMembership",
+        "summary": "Get authenticated customer membership (QR token)",
+        "description": "Returns the stable membership token for the authenticated customer only. Token is opaque (DC1.*) and must be encoded into the customer QR without transformation.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Customer membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerMembershipSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Membership not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembershipErrorResponse"
                 }
               }
             }
@@ -1518,6 +1807,275 @@
           }
         }
       },
+      "MembershipErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "MEMBERSHIP_NOT_FOUND",
+              "MEMBERSHIP_INVALID",
+              "MEMBERSHIP_VALIDATION_ERROR"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomerMembershipPublic": {
+        "type": "object",
+        "required": [
+          "membershipToken",
+          "memberSince",
+          "displayName"
+        ],
+        "properties": {
+          "membershipToken": {
+            "type": "string",
+            "description": "Opaque DC1.* token to encode in customer QR",
+            "example": "DC1.AbCdEfGhIjKlMnOpQrStUv"
+          },
+          "memberSince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomerMembershipSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerMembershipPublic"
+          }
+        }
+      },
+      "CustomerCupRewardSummaryPublic": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "freeCupNumber",
+          "completedProgress",
+          "requiredPaidCups",
+          "remainingUntilReward",
+          "availableFreeCups"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "freeCupNumber": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "Configured Nth cup that is free"
+          },
+          "completedProgress": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Stamps toward next free cup under current config"
+          },
+          "requiredPaidCups": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Qualifying purchases required before free cup (freeCupNumber - 1)"
+          },
+          "remainingUntilReward": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "availableFreeCups": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CustomerCupRewardSummarySuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerCupRewardSummaryPublic"
+          }
+        }
+      },
+      "CustomerLoyaltySummaryPublic": {
+        "type": "object",
+        "required": [
+          "pointsBalance",
+          "enabled",
+          "earningEnabled",
+          "spendAmountMinor",
+          "pointsPerSpendBlock",
+          "redemptionEnabled",
+          "redemptionPointsPerBlock",
+          "redemptionValueMinorPerBlock"
+        ],
+        "properties": {
+          "pointsBalance": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether loyalty earning is enabled (same as earningEnabled)"
+          },
+          "earningEnabled": {
+            "type": "boolean",
+            "description": "Whether completed orders can earn loyalty points"
+          },
+          "spendAmountMinor": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Eligible spend block size in SAR minor units for earning"
+          },
+          "pointsPerSpendBlock": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Points awarded per full spend block on completion"
+          },
+          "redemptionEnabled": {
+            "type": "boolean",
+            "description": "Whether customers may redeem points on new app orders"
+          },
+          "redemptionPointsPerBlock": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Points required per redemption block"
+          },
+          "redemptionValueMinorPerBlock": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Discount in SAR minor units per redemption block"
+          }
+        }
+      },
+      "CustomerLoyaltySummarySuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerLoyaltySummaryPublic"
+          }
+        }
+      },
+      "CustomerLoyaltyTransactionPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "pointsDelta",
+          "balanceAfter",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "EARN",
+              "REDEEM",
+              "REVERSAL"
+            ]
+          },
+          "pointsDelta": {
+            "type": "integer"
+          },
+          "balanceAfter": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CustomerLoyaltyTransactionListPublic": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerLoyaltyTransactionPublic"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CustomerLoyaltyTransactionListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerLoyaltyTransactionListPublic"
+          }
+        }
+      },
       "CustomerMenuProduct": {
         "type": "object",
         "required": [
@@ -1527,7 +2085,8 @@
           "nameAr",
           "price",
           "isAvailable",
-          "isInStock"
+          "isInStock",
+          "isCupRewardEligible"
         ],
         "properties": {
           "id": {
@@ -1566,6 +2125,9 @@
           "isInStock": {
             "type": "boolean",
             "description": "True when sellable stock > 0; exact quantity not exposed"
+          },
+          "isCupRewardEligible": {
+            "type": "boolean"
           }
         }
       },
@@ -1655,6 +2217,37 @@
           }
         }
       },
+      "CustomerBranchLatestProductsData": {
+        "type": "object",
+        "required": [
+          "products"
+        ],
+        "properties": {
+          "products": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/CustomerMenuProduct"
+            }
+          }
+        }
+      },
+      "CustomerBranchLatestProductsSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerBranchLatestProductsData"
+          }
+        }
+      },
       "OrderErrorResponse": {
         "type": "object",
         "required": [
@@ -1722,6 +2315,15 @@
             "type": "string",
             "maxLength": 500,
             "nullable": true
+          },
+          "loyaltyPointsToRedeem": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Optional loyalty points to redeem (whole blocks only; backend validates)"
+          },
+          "useCupReward": {
+            "type": "boolean",
+            "description": "When true, apply one available free cup reward to the lowest-priced eligible cart product (backend authoritative)"
           }
         }
       },
@@ -1822,6 +2424,10 @@
           "currencyCode",
           "subtotal",
           "total",
+          "loyaltyPointsRedeemed",
+          "loyaltyDiscount",
+          "cupRewardUsed",
+          "cupRewardDiscount",
           "pickupAt",
           "branchTimezone",
           "branchCode",
@@ -1884,10 +2490,45 @@
             "example": "SAR"
           },
           "subtotal": {
-            "type": "string"
+            "type": "string",
+            "description": "Merchandise subtotal before cup and loyalty discounts"
           },
           "total": {
-            "type": "string"
+            "type": "string",
+            "description": "Final payable amount after free-cup and loyalty discounts"
+          },
+          "loyaltyPointsRedeemed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "loyaltyDiscount": {
+            "type": "string",
+            "description": "Loyalty discount amount (money string)"
+          },
+          "cupRewardUsed": {
+            "type": "boolean"
+          },
+          "cupRewardDiscount": {
+            "type": "string",
+            "description": "Free cup reward discount (money string)"
+          },
+          "cupRewardProductId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "cupRewardProductNameEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "cupRewardProductNameAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "cupRewardOrderItemId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           },
           "pickupAt": {
             "type": "string",

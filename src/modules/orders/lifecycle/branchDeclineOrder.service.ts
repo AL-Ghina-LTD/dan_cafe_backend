@@ -14,6 +14,8 @@ import { appendOrderStatusEvent } from './appendOrderStatusEvent';
 import { ensureBranchAcceptanceDeadline } from './ensureBranchAcceptanceDeadline';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
 import { restoreOrderStockOnce } from './restoreOrderStockOnce';
+import { restoreCupRewardOnce } from '../../cupRewards/restoreCupRewardOnce.service';
+import { restoreLoyaltyRedemptionOnce } from '../../loyalty/restoreLoyaltyRedemptionOnce.service';
 
 export async function declineAdminOrder(input: {
   organizationPrisma: OrganizationPrismaClient;
@@ -78,6 +80,8 @@ export async function declineAdminOrder(input: {
 
     const reloaded = await lockOrderForUpdateById(tx, order.id);
     await restoreOrderStockOnce(tx, reloaded, now);
+    await restoreLoyaltyRedemptionOnce(tx, reloaded, now);
+    await restoreCupRewardOnce(tx, reloaded, now);
 
     const finalOrder = await lockOrderForUpdateById(tx, order.id);
     return { order: toAdminOrderPublic(finalOrder, now), changed: true };

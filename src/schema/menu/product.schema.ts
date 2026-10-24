@@ -23,6 +23,7 @@ export type CreateProductPayload = {
   price: string;
   sortOrder: number;
   isActive: boolean;
+  isCupRewardEligible: boolean;
 };
 
 const priceField = Joi.alternatives()
@@ -60,6 +61,7 @@ export const createProductBodySchema = Joi.object<CreateProductPayload>({
   price: priceField,
   sortOrder: sortOrderField,
   isActive: isActiveField(true),
+  isCupRewardEligible: Joi.boolean().default(false),
 });
 
 export type UpdateProductPayload = Partial<Omit<CreateProductPayload, 'categoryId'>> & {
@@ -77,6 +79,7 @@ export const updateProductBodySchema = Joi.object<UpdateProductPayload>({
   price: priceField.optional(),
   sortOrder: sortOrderField.optional(),
   isActive: isActiveField(true).optional(),
+  isCupRewardEligible: Joi.boolean().optional(),
 })
   .min(1)
   .messages({ 'object.min': 'At least one field must be provided' });

@@ -15,7 +15,12 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/branches': ['customer'],
   '/api/branches/{id}': ['customer'],
   '/api/branches/{branchId}/menu': ['customer'],
+  '/api/branches/{branchId}/products/latest': ['customer'],
 
+  '/api/membership': ['customer'],
+  '/api/loyalty': ['customer'],
+  '/api/loyalty/transactions': ['customer'],
+  '/api/cup-rewards': ['customer'],
   '/api/orders': ['customer'],
   '/api/orders/{orderId}': ['customer'],
   '/api/orders/{orderId}/cancel': ['customer'],
@@ -44,6 +49,7 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/admin/orders/{orderId}': ['erp'],
   '/api/admin/orders/{orderId}/accept': ['erp'],
   '/api/admin/orders/{orderId}/decline': ['erp'],
+  '/api/admin/orders/{orderId}/status': ['erp'],
   '/api/admin/orders/{orderId}/cancellation-request/approve': ['erp'],
   '/api/admin/orders/{orderId}/cancellation-request/reject': ['erp'],
 
@@ -51,6 +57,10 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/admin/staff/{staffId}': ['erp'],
   '/api/admin/staff/{staffId}/status': ['erp'],
   '/api/admin/staff/{staffId}/branches': ['erp'],
+
+  '/api/admin/settings/business': ['erp'],
+  '/api/admin/settings/business/audits': ['erp'],
+  '/api/admin/membership/lookup': ['erp'],
 };
 
 export function pathsForSurface(surface: SwaggerSurfaceId): string[] {

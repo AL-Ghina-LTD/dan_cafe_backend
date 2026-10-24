@@ -1,6 +1,8 @@
 import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
+import { OrderStatus } from '@prisma/client-organization';
 
 import type { StaffAuthorizationContext } from '../../../middleware/authorization/loadStaffAuthorization';
+import { getOrderLoyaltyPointsEarned } from '../../loyalty/getOrderLoyaltyPointsEarned.service';
 import { OrderError } from '../errors';
 import { loadOrderDetailWithDeadlineEnforcement } from '../lifecycle/loadOrderWithDeadlineEnforcement';
 import { toAdminOrderPublic, type OrderAdminPublic } from '../orderDto';
@@ -28,5 +30,10 @@ export async function getAdminOrder(input: {
 
   assertStaffCanAccessOrderBranch(input.staff, order.branchId);
 
-  return toAdminOrderPublic(order, now);
+  let loyaltyPointsEarned: number | null = null;
+  if (order.status === OrderStatus.COMPLETED) {
+    loyaltyPointsEarned = await getOrderLoyaltyPointsEarned(input.organizationPrisma, order.id);
+  }
+
+  return toAdminOrderPublic(order, now, { loyaltyPointsEarned });
 }

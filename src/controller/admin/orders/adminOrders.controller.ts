@@ -8,6 +8,7 @@ import { acceptAdminOrder } from '../../../modules/orders/lifecycle/branchAccept
 import { declineAdminOrder } from '../../../modules/orders/lifecycle/branchDeclineOrder.service';
 import { approveAdminOrderCancellationRequest } from '../../../modules/orders/lifecycle/approveCancellationRequest.service';
 import { rejectAdminOrderCancellationRequest } from '../../../modules/orders/lifecycle/rejectCancellationRequest.service';
+import { updateAdminOrderFulfillmentStatus } from '../../../modules/orders/lifecycle/updateFulfillmentStatus.service';
 import { sendControllerError } from '../../../middleware/error/controllerError';
 
 function requireTenant(req: Request, res: Response): boolean {
@@ -138,6 +139,26 @@ export async function postAdminOrderCancellationApprove(req: Request, res: Respo
     res.status(200).json({ success: true, data: result.order });
   } catch (error) {
     sendControllerError(error, res, 'postAdminOrderCancellationApprove');
+  }
+}
+
+export async function patchAdminOrderFulfillmentStatus(req: Request, res: Response): Promise<void> {
+  if (!requireTenant(req, res)) {
+    return;
+  }
+
+  try {
+    const staff = readStaffAuth(req);
+    const body = req.body as { status?: string };
+    const result = await updateAdminOrderFulfillmentStatus({
+      organizationPrisma: req.tenant!.organizationPrisma,
+      staff,
+      orderIdParam: req.params.orderId as string,
+      targetStatusRaw: body.status,
+    });
+    res.status(200).json({ success: true, data: result.order });
+  } catch (error) {
+    sendControllerError(error, res, 'patchAdminOrderFulfillmentStatus');
   }
 }
 

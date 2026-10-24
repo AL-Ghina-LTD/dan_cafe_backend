@@ -7,6 +7,7 @@ import {
   postAdminOrderCancellationApprove,
   postAdminOrderCancellationReject,
   postAdminOrderDecline,
+  patchAdminOrderFulfillmentStatus,
 } from '../../controller/admin/orders/adminOrders.controller';
 import { orgAccessJwtMiddleware } from '../../middleware/auth/orgAccessJwt.middleware';
 import { requireRoleMiddleware } from '../../middleware/authorization/staffAuthorization.middleware';
@@ -14,6 +15,7 @@ import { validateRequest } from '../../middleware/validation/validate.middleware
 import {
   cancellationReviewBodySchema,
   declineOrderBodySchema,
+  fulfillmentStatusBodySchema,
   listAdminOrdersQuerySchema,
   orderIdParamSchema,
 } from '../../schema/orders/orders.schema';
@@ -54,6 +56,17 @@ router.post(
   requireStaffBranchResponder,
   validateRequest('orders', { params: orderIdParamSchema, body: declineOrderBodySchema }),
   postAdminOrderDecline,
+);
+
+router.patch(
+  '/:orderId/status',
+  orgAccessJwtMiddleware,
+  requireStaffBranchResponder,
+  validateRequest('orders', {
+    params: orderIdParamSchema,
+    body: fulfillmentStatusBodySchema,
+  }),
+  patchAdminOrderFulfillmentStatus,
 );
 
 router.post(

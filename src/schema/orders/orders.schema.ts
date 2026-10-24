@@ -16,6 +16,8 @@ export const createOrderBodySchema = Joi.object({
     .max(30)
     .required(),
   customerNote: Joi.string().trim().max(500).allow('', null).optional(),
+  loyaltyPointsToRedeem: Joi.number().integer().min(0).optional(),
+  useCupReward: Joi.boolean().optional(),
 }).required();
 
 export const listCustomerOrdersQuerySchema = Joi.object({
@@ -54,9 +56,15 @@ export const cancellationReviewBodySchema = Joi.object({
   reviewNote: Joi.string().trim().max(500).allow('', null).optional(),
 }).optional();
 
+export const fulfillmentStatusBodySchema = Joi.object({
+  status: Joi.string().valid('PREPARING', 'READY', 'COMPLETED').required(),
+}).required();
+
 export type CreateOrderBody = {
   branchId: string;
   pickupAt: string;
   items: Array<{ productId: string; quantity: number }>;
   customerNote?: string | null;
+  loyaltyPointsToRedeem?: number;
+  useCupReward?: boolean;
 };

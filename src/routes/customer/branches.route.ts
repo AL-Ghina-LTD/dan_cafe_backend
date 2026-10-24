@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import {
   getBranchById,
+  getBranchLatestProducts,
   getBranchMenu,
   getBranches,
 } from '../../controller/customer/branches/branches.controller';
@@ -16,6 +17,7 @@ router.get(
   getBranches,
 );
 router.get('/:branchId/menu', getBranchMenu);
+router.get('/:branchId/products/latest', getBranchLatestProducts);
 router.get('/:id', getBranchById);
 
 export default router;

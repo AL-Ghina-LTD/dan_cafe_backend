@@ -23,7 +23,10 @@
     "prisma:deploy:platform": "prisma migrate deploy --config prisma/platform/prisma.config.ts",
     "prisma:validate": "prisma validate --config prisma/organization/prisma.config.ts && prisma validate --config prisma/platform/prisma.config.ts",
     "prisma:seed:platform": "ts-node prisma/platform/seed.ts",
-    "prisma:seed:organization": "ts-node prisma/organization/seed.ts"
+    "prisma:seed:platform:external": "node scripts/seedPlatformExternal.mjs",
+    "prisma:seed:organization": "ts-node prisma/organization/seed.ts",
+    "prisma:seed:organization:external": "node scripts/seedOrganizationExternal.mjs",
+    "membership:backfill": "ts-node prisma/organization/backfillCustomerMemberships.ts"
   },
   "keywords": [],
   "author": "",

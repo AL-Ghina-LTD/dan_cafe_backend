@@ -1,9 +1,14 @@
 export { default as adminOrdersRoutes } from './admin/orders.route';
 export { default as adminStaffRoutes } from './admin/staff.route';
+export { default as adminSettingsRoutes } from './admin/settings.route';
 export { default as adminBranchesRoutes } from './admin/branches.route';
 export { default as adminCategoriesRoutes } from './admin/categories.route';
 export { default as adminProductsRoutes } from './admin/products.route';
 export { default as authRoutes } from './auth.route';
 export { default as branchesRoutes } from './customer/branches.route';
 export { default as customerOrdersRoutes } from './customer/orders.route';
+export { default as customerMembershipRoutes } from './customer/membership.route';
+export { default as customerLoyaltyRoutes } from './customer/loyalty.route';
+export { default as customerCupRewardsRoutes } from './customer/cupRewards.route';
+export { default as adminMembershipRoutes } from './admin/membership.route';
 export { default as healthRoutes } from './health.route';

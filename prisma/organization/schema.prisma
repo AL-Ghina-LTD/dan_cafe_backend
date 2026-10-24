@@ -60,6 +60,13 @@ model OrganizationUser {
   cancellationRequests           OrderCancellationRequest[]   @relation("CustomerCancellationRequests")
   cancellationRequestsReviewed   OrderCancellationRequest[]   @relation("ReviewedCancellationRequests")
   orderCreateIdempotencyKeys     OrderCreateIdempotencyKey[]
+  businessSettingsUpdated        BusinessSetting[]              @relation("BusinessSettingUpdater")
+  businessConfigurationAudits    BusinessConfigurationAudit[]   @relation("BusinessConfigurationAuditChanger")
+  customerMembership             CustomerMembership?
+  loyaltyWallet                  CustomerLoyaltyWallet?
+  loyaltyTransactions            LoyaltyTransaction[]   @relation("CustomerLoyaltyTransactions")
+  cupRewardAccount               CustomerCupRewardAccount?
+  cupRewardTransactions          CupRewardTransaction[] @relation("CustomerCupRewardTransactions")
 
   @@index([status])
   @@map("users")
@@ -250,10 +257,11 @@ model Product {
   descriptionAr String?  @map("description_ar") @db.Text
   imageUrl      String?  @map("image_url") @db.VarChar(2048)
   price         Decimal  @db.Decimal(10, 2)
-  isActive      Boolean  @default(true) @map("is_active")
-  sortOrder     Int      @default(0) @map("sort_order")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isActive              Boolean  @default(true) @map("is_active")
+  isCupRewardEligible   Boolean  @default(false) @map("is_cup_reward_eligible")
+  sortOrder             Int      @default(0) @map("sort_order")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   category       Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   branchProducts BranchProduct[]
@@ -346,6 +354,10 @@ model Order {
   currencyCode             String                 @default("SAR") @map("currency_code") @db.Char(3)
   subtotalAmountMinor      Int                    @map("subtotal_amount_minor")
   totalAmountMinor         Int                    @map("total_amount_minor")
+  loyaltyPointsRedeemed    Int                    @default(0) @map("loyalty_points_redeemed")
+  loyaltyDiscountMinor     Int                    @default(0) @map("loyalty_discount_minor")
+  loyaltyRedemptionConfigSnapshotJson Json?       @map("loyalty_redemption_config_snapshot_json") @db.JsonB
+  loyaltyRedemptionRestoredAt DateTime?           @map("loyalty_redemption_restored_at") @db.Timestamptz(3)
   pickupAt                 DateTime               @map("pickup_at") @db.Timestamptz(3)
   branchTimezone           String                 @map("branch_timezone") @db.VarChar(64)
   branchCode               String                 @map("branch_code") @db.VarChar(32)
@@ -357,6 +369,16 @@ model Order {
   paidAt                   DateTime?              @map("paid_at") @db.Timestamptz(3)
   refundOutcome            String?                @map("refund_outcome") @db.VarChar(32)
   stockRestoredAt          DateTime?              @map("stock_restored_at") @db.Timestamptz(3)
+  loyaltyProcessedAt       DateTime?              @map("loyalty_processed_at") @db.Timestamptz(3)
+  cupProcessedAt           DateTime?              @map("cup_processed_at") @db.Timestamptz(3)
+  cupRewardUsed            Boolean                @default(false) @map("cup_reward_used")
+  cupRewardDiscountMinor   Int                    @default(0) @map("cup_reward_discount_minor")
+  cupRewardOrderItemId     String?                @map("cup_reward_order_item_id") @db.Uuid
+  cupRewardProductId       String?                @map("cup_reward_product_id") @db.Uuid
+  cupRewardProductNameEn   String?                @map("cup_reward_product_name_en") @db.VarChar(255)
+  cupRewardProductNameAr   String?                @map("cup_reward_product_name_ar") @db.VarChar(255)
+  cupRewardConfigSnapshotJson Json?               @map("cup_reward_config_snapshot_json") @db.JsonB
+  cupRewardRestoredAt      DateTime?              @map("cup_reward_restored_at") @db.Timestamptz(3)
   createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -366,6 +388,8 @@ model Order {
   statusEvents          OrderStatusEvent[]
   idempotencyKey        OrderCreateIdempotencyKey?
   cancellationRequest   OrderCancellationRequest?
+  loyaltyTransactions    LoyaltyTransaction[]      @relation("OrderLoyaltyTransactions")
+  cupRewardTransactions  CupRewardTransaction[]    @relation("OrderCupRewardTransactions")
 
   @@index([customerUserId, createdAt(sort: Desc)])
   @@index([branchId, status, pickupAt])
@@ -383,9 +407,10 @@ model OrderItem {
   productNameAr         String   @map("product_name_ar") @db.VarChar(255)
   unitPriceAmountMinor  Int      @map("unit_price_amount_minor")
   quantity              Int      @db.SmallInt
-  lineTotalAmountMinor  Int      @map("line_total_amount_minor")
-  sortOrder             Int      @default(0) @map("sort_order") @db.SmallInt
-  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  lineTotalAmountMinor      Int      @map("line_total_amount_minor")
+  isCupRewardEligibleSnapshot Boolean @default(false) @map("is_cup_reward_eligible_snapshot")
+  sortOrder                 Int      @default(0) @map("sort_order") @db.SmallInt
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -454,4 +479,131 @@ model OrderCancellationRequest {
 
   @@index([status, requestedAt])
   @@map("order_cancellation_requests")
+}
+
+// --- BUSINESS CONFIG L2 (organization DB) ---
+
+model BusinessSetting {
+  key             String   @id @db.VarChar(128)
+  valueJson       Json     @map("value_json") @db.JsonB
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updatedBy OrganizationUser? @relation("BusinessSettingUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("business_settings")
+}
+
+model BusinessConfigurationAudit {
+  id                String   @id @default(uuid()) @db.Uuid
+  configKey         String   @map("config_key") @db.VarChar(128)
+  previousValueJson Json?    @map("previous_value_json") @db.JsonB
+  newValueJson      Json     @map("new_value_json") @db.JsonB
+  changedByUserId   String?  @map("changed_by_user_id") @db.Uuid
+  changedAt         DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  changedBy OrganizationUser? @relation("BusinessConfigurationAuditChanger", fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([configKey, changedAt(sort: Desc)])
+  @@index([changedAt(sort: Desc)])
+  @@map("business_configuration_audits")
+}
+
+// --- MEMBERSHIP L3 (organization DB) ---
+
+model CustomerMembership {
+  id              String   @id @default(uuid()) @db.Uuid
+  customerUserId  String   @unique @map("customer_user_id") @db.Uuid
+  membershipToken String   @map("membership_token") @db.VarChar(64)
+  tokenHash       String   @unique @map("token_hash") @db.Char(64)
+  issuedAt        DateTime @default(now()) @map("issued_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation(fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@map("customer_memberships")
+}
+
+// --- LOYALTY L4 (organization DB) ---
+
+enum LoyaltyTransactionType {
+  EARN
+  REDEEM
+  REVERSAL
+  ADJUSTMENT
+}
+
+model CustomerLoyaltyWallet {
+  customerUserId String   @id @map("customer_user_id") @db.Uuid
+  pointsBalance  Int      @default(0) @map("points_balance")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation(fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@map("customer_loyalty_wallets")
+}
+
+model LoyaltyTransaction {
+  id                     String                 @id @default(uuid()) @db.Uuid
+  customerUserId         String                 @map("customer_user_id") @db.Uuid
+  type                   LoyaltyTransactionType
+  pointsDelta            Int                    @map("points_delta")
+  balanceAfter           Int                    @map("balance_after")
+  sourceOrderId          String?                @map("source_order_id") @db.Uuid
+  eligibleAmountMinor    Int?                   @map("eligible_amount_minor")
+  earnConfigSnapshotJson Json?                  @map("earn_config_snapshot_json") @db.JsonB
+  redemptionConfigSnapshotJson Json?            @map("redemption_config_snapshot_json") @db.JsonB
+  createdByUserId        String?                @map("created_by_user_id") @db.Uuid
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer    OrganizationUser @relation("CustomerLoyaltyTransactions", fields: [customerUserId], references: [id], onDelete: Cascade)
+  sourceOrder Order?           @relation("OrderLoyaltyTransactions", fields: [sourceOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceOrderId, type])
+  @@index([customerUserId, createdAt(sort: Desc)])
+  @@map("loyalty_transactions")
+}
+
+// --- CUP REWARDS C1 (organization DB) ---
+
+enum CupRewardTransactionType {
+  STAMP_EARNED
+  FREE_CUP_EARNED
+  FREE_CUP_REDEEMED
+  REWARD_RESTORED
+}
+
+model CustomerCupRewardAccount {
+  customerUserId    String   @id @map("customer_user_id") @db.Uuid
+  currentProgress   Int      @default(0) @map("current_progress")
+  availableFreeCups Int      @default(0) @map("available_free_cups")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation(fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@map("customer_cup_reward_accounts")
+}
+
+model CupRewardTransaction {
+  id                     String                   @id @default(uuid()) @db.Uuid
+  customerUserId         String                   @map("customer_user_id") @db.Uuid
+  type                   CupRewardTransactionType
+  progressDelta          Int                      @default(0) @map("progress_delta")
+  progressAfter          Int                      @default(0) @map("progress_after")
+  availableFreeCupsDelta Int                      @default(0) @map("available_free_cups_delta")
+  availableFreeCupsAfter Int                      @default(0) @map("available_free_cups_after")
+  sourceOrderId          String?                  @map("source_order_id") @db.Uuid
+  configSnapshotJson     Json?                    @map("config_snapshot_json") @db.JsonB
+  createdAt              DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer    OrganizationUser @relation("CustomerCupRewardTransactions", fields: [customerUserId], references: [id], onDelete: Cascade)
+  sourceOrder Order?           @relation("OrderCupRewardTransactions", fields: [sourceOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceOrderId, type])
+  @@index([customerUserId, createdAt(sort: Desc)])
+  @@map("cup_reward_transactions")
 }

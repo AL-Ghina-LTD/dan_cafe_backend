@@ -47,6 +47,8 @@ export async function postCustomerOrder(req: Request, res: Response): Promise<vo
       pickupAt: body.pickupAt,
       items: body.items,
       customerNote: body.customerNote,
+      loyaltyPointsToRedeem: body.loyaltyPointsToRedeem,
+      useCupReward: body.useCupReward,
     });
 
     res.status(result.created ? 201 : 200).json({ success: true, data: result.order });

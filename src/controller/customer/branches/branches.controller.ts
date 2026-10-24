@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 
+import { getCustomerBranchLatestProducts } from '../../../modules/menu/customer/getBranchLatestProducts.service';
 import { getCustomerBranchMenu } from '../../../modules/menu/customer/getBranchMenu.service';
 import { sendControllerError } from '../../../middleware/error/controllerError';
 import { getActiveBranchById } from '../../../modules/branches/getBranch.service';
@@ -40,6 +41,27 @@ export async function getBranches(req: Request, res: Response): Promise<void> {
     });
   } catch (error) {
     sendControllerError(error, res, 'getBranches');
+  }
+}
+
+export async function getBranchLatestProducts(req: Request, res: Response): Promise<void> {
+  if (!requireTenant(req, res)) {
+    return;
+  }
+
+  try {
+    const branchIdParam = req.params.branchId;
+    const branchId = Array.isArray(branchIdParam) ? branchIdParam[0] ?? '' : branchIdParam;
+    const result = await getCustomerBranchLatestProducts({
+      organizationPrisma: req.tenant!.organizationPrisma,
+      branchIdParam: branchId,
+    });
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    sendControllerError(error, res, 'getBranchLatestProducts');
   }
 }
 

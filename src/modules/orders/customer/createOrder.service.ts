@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
-import { BranchStatus, OrderStatus } from '@prisma/client-organization';
+import { BranchStatus, OrderStatus, type Prisma } from '@prisma/client-organization';
 
 import { assertCustomerSessionUser } from '../../auth/session/assertCustomerSessionUser';
 import { ORGANIZATION_ROLE_KEYS } from '../../auth/roles/organizationRoleKeys';
@@ -18,6 +18,17 @@ import {
 } from '../payment/orderPaymentSettlement.port';
 import { validatePickupAt } from '../pickupSchedule';
 import { consumeBranchProductStock } from '../../stock/consumeBranchProductStock';
+import { loadLoyaltyRedemptionConfig } from '../../loyalty/loyaltyRedemptionConfig';
+import { validateRedemptionPoints } from '../../loyalty/loyaltyRedemptionCalc';
+import { redeemPointsForOrder } from '../../loyalty/redeemPointsForOrder.service';
+import { ensureCustomerLoyaltyWallet } from '../../loyalty/wallet.service';
+import {
+  ensureCustomerCupRewardAccount,
+  lockCustomerCupRewardAccount,
+} from '../../cupRewards/cupRewardAccount.service';
+import { loadCupRewardConfig } from '../../cupRewards/cupRewardConfig';
+import { redeemCupRewardForOrder } from '../../cupRewards/redeemCupRewardForOrder.service';
+import { validateCupRewardRedemption } from '../../cupRewards/validateCupRewardRedemption';
 
 const orderInclude = {
   items: true,
@@ -33,6 +44,8 @@ export type CreateOrderInput = {
   pickupAt: string;
   items: Array<{ productId: string; quantity: number }>;
   customerNote?: string | null;
+  loyaltyPointsToRedeem?: number;
+  useCupReward?: boolean;
   now?: Date;
   paymentSettlement?: OrderPaymentSettlementPort;
 };
@@ -48,11 +61,16 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
   const branchId = parseBranchIdParam(input.branchId);
   const mergedLines = mergeOrderLines(input.items);
 
+  const loyaltyPointsToRedeem = input.loyaltyPointsToRedeem ?? 0;
+  const useCupReward = input.useCupReward ?? false;
+
   const fingerprint = buildCreateOrderFingerprint({
     branchId,
     pickupAt: input.pickupAt,
     items: mergedLines,
     customerNote: input.customerNote,
+    loyaltyPointsToRedeem,
+    useCupReward,
   });
 
   return input.organizationPrisma.$transaction(async (tx) => {
@@ -128,6 +146,7 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
       quantity: number;
       lineTotalAmountMinor: number;
       sortOrder: number;
+      isCupRewardEligibleSnapshot: boolean;
     }> = [];
 
     mergedLines.forEach((line, index) => {
@@ -158,8 +177,51 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
         quantity: line.quantity,
         lineTotalAmountMinor: lineTotal,
         sortOrder: index,
+        isCupRewardEligibleSnapshot: product.isCupRewardEligible,
       });
     });
+
+    const cupConfig = await loadCupRewardConfig(tx);
+    await ensureCustomerCupRewardAccount(tx, input.customerUserId);
+    const cupAccount = await lockCustomerCupRewardAccount(tx, input.customerUserId);
+    const cupRedemption = validateCupRewardRedemption({
+      useCupReward,
+      config: cupConfig,
+      availableFreeCups: cupAccount.availableFreeCups,
+      lineCandidates: lineRows.map((line) => ({
+        productId: line.productId,
+        productNameEn: line.productNameEn,
+        productNameAr: line.productNameAr,
+        unitPriceAmountMinor: line.unitPriceAmountMinor,
+        isCupRewardEligible: line.isCupRewardEligibleSnapshot,
+      })),
+    });
+    const cupRewardDiscountMinor = cupRedemption?.discountMinor ?? 0;
+    const subtotalAfterCupMinor = subtotalMinor - cupRewardDiscountMinor;
+
+    const redemptionConfig = await loadLoyaltyRedemptionConfig(tx);
+    await ensureCustomerLoyaltyWallet(tx, input.customerUserId);
+    const wallet = await tx.customerLoyaltyWallet.findUnique({
+      where: { customerUserId: input.customerUserId },
+      select: { pointsBalance: true },
+    });
+    const pointsBalance = wallet?.pointsBalance ?? 0;
+
+    const { pointsRedeemed, discountMinor } = validateRedemptionPoints({
+      loyaltyPointsToRedeem,
+      pointsBalance,
+      orderSubtotalMinor: subtotalAfterCupMinor,
+      config: redemptionConfig,
+    });
+
+    const totalAmountMinor = subtotalAfterCupMinor - discountMinor;
+    const redemptionSnapshot =
+      pointsRedeemed > 0
+        ? {
+            pointsPerBlock: redemptionConfig.pointsPerBlock,
+            valueMinorPerBlock: redemptionConfig.valueMinorPerBlock,
+          }
+        : null;
 
     await consumeBranchProductStock(
       tx,
@@ -184,7 +246,25 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
         paidAt: paymentFields.paidAt,
         currencyCode: 'SAR',
         subtotalAmountMinor: subtotalMinor,
-        totalAmountMinor: subtotalMinor,
+        totalAmountMinor,
+        cupRewardUsed: Boolean(cupRedemption),
+        cupRewardDiscountMinor,
+        ...(cupRedemption
+          ? {
+              cupRewardProductId: cupRedemption.productId,
+              cupRewardProductNameEn: cupRedemption.productNameEn,
+              cupRewardProductNameAr: cupRedemption.productNameAr,
+              cupRewardConfigSnapshotJson: cupConfig as Prisma.InputJsonValue,
+            }
+          : {}),
+        loyaltyPointsRedeemed: pointsRedeemed,
+        loyaltyDiscountMinor: discountMinor,
+        ...(redemptionSnapshot
+          ? {
+              loyaltyRedemptionConfigSnapshotJson:
+                redemptionSnapshot as Prisma.InputJsonValue,
+            }
+          : {}),
         pickupAt,
         branchTimezone: branch.timezone,
         branchCode: branch.code,
@@ -213,6 +293,34 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
       },
       include: orderInclude,
     });
+
+    if (cupRedemption) {
+      await redeemCupRewardForOrder(tx, {
+        orderId,
+        customerUserId: input.customerUserId,
+        config: cupConfig,
+      });
+      const rewardedItem = order.items.find(
+        (item) => item.productId === cupRedemption.productId,
+      );
+      if (rewardedItem) {
+        await tx.order.update({
+          where: { id: orderId },
+          data: { cupRewardOrderItemId: rewardedItem.id },
+        });
+        order.cupRewardOrderItemId = rewardedItem.id;
+      }
+    }
+
+    if (pointsRedeemed > 0 && redemptionSnapshot) {
+      await redeemPointsForOrder(tx, {
+        orderId,
+        customerUserId: input.customerUserId,
+        pointsRedeemed,
+        discountMinor,
+        snapshot: redemptionSnapshot,
+      });
+    }
 
     return { order: toCustomerOrderPublic(order, now), created: true };
   });

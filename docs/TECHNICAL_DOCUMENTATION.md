@@ -2,9 +2,9 @@
 
 > **Maintainer rule:** Update this document whenever anything changes in APIs, database schema (Prisma models/migrations), business rules, authentication, environment variables, architecture decisions, modules, or important configuration. A new backend developer should be able to onboard from this file plus the codebase.
 
-**Last updated:** 2026-10-14  
+**Last updated:** 2026-10-20  
 **Repository:** `dan_cafe_backend`  
-**Documentation version:** 1.29.0 (Orders Phase B — **implemented**)
+**Documentation version:** 1.34.0 (L4 loyalty wallet + earn on **COMPLETED** **implemented**; redemption/reversal — **PLANNED**)
 
 
 ---------------
@@ -4129,7 +4129,8 @@ See **§29.32** — Phase A is **implemented**.
 | **Tests** | `src/modules/orders/*.test.ts` |
 
 **Phase B (§31):** branch accept/decline, lazy timeout, customer cancel / cancellation requests + staff review, stock restore once — **implemented**.  
-**Still NOT implemented:** fulfillment status PATCH (PREPARING→READY→COMPLETED), `GatewayPaymentSettlement`, real refunds, notifications, timeout background worker.
+**Fulfillment (F1):** see **§33** — forward-only `CONFIRMED → PREPARING → READY → COMPLETED` via `PATCH /api/admin/orders/:orderId/status`.  
+**Still NOT implemented:** `GatewayPaymentSettlement`, real refunds, notifications, timeout background worker, loyalty earning on COMPLETED.
 
 **Known limitation:** Production payment go-live requires numeric stock (§29.28) and real payment provider (§29.13) before replacing `DevelopmentAutoPaidSettlement`.
 
@@ -4276,4 +4277,369 @@ Cancel/decline/timeout/approved cancellation **do not** fake refunds or set `REF
 
 ---
 
-*End of master technical documentation (v1.29.0 — Orders Phase B implemented).*
+## 32. LOYALTY + MEMBERSHIP QR + BUSINESS CONFIGURATION (ARCHITECTURE)
+
+> **Status:** **PARTIAL** — L2–**L6 redemption** implemented (§34–§37). General refund earning reversal, 6+1 cups, manual adjustments, walk-in loyalty **not implemented**.  
+> **Depends on:** Order fulfillment **`COMPLETED`** — **implemented** in **§33 (F1)**.
+
+### 32.1 Current-system facts (loyalty-relevant)
+
+| Area | Finding |
+|------|---------|
+| **Customers** | `OrganizationUser` + `UserRole` → `CUSTOMER`; created in `verifyCustomerOtp` on first OTP registration (no separate customer table). |
+| **Orders money** | Integer **minor units** (halalas); `total_amount_minor` / `subtotal_amount_minor` on `Order` (`money.ts`). |
+| **Order status** | Enum includes `CONFIRMED` → `PREPARING` → `READY` → `COMPLETED`; Phase B implements accept → **`CONFIRMED` only** — no fulfillment PATCH yet (§29.32). |
+| **Loyalty trigger** | Points earn **only** when `Order.status = COMPLETED` (business rule). |
+| **RBAC** | `ADMIN`, `MANAGER`, `EMPLOYEE`, `CUSTOMER`; staff routes use `requireRoleMiddleware` + branch scope. |
+| **Config today** | No org-DB business settings table; platform `organization_features.config_json` is **not** ERP admin settings. |
+| **Future doc names** | §12.2 listed `loyalty_accounts` / `loyalty_transactions` — **superseded** by design below (wallet + ledger naming). |
+
+### 32.2 Recommended implementation sequence
+
+| Phase | Scope |
+|-------|--------|
+| **F1 — Order fulfillment** | **Done (§33).** |
+| **L2 — Business configuration** | **Done (§34).** |
+| **L3 — Membership identity** | **Done (§35).** Auto-issue on registration + backfill; customer GET membership; staff lookup by token. |
+| **L4 — Loyalty earn** | **Done (§36).** Wallet + ledger; earn in same DB transaction as `READY` → `COMPLETED`; exactly-once per order. |
+| **L5 — ERP + Flutter UX** | Config screen, QR scanner page, Flutter Membership screen. |
+| **L6 — Redemption** | **Done (§37).** Optional points discount on app order create; cancellation **REVERSAL** restores redeemed points. |
+| **Later** | 6+1 cups (separate module), general refund → earning **REVERSAL**, manual `ADJUSTMENT`. |
+
+### 32.3 Membership QR (summary)
+
+- **1:1** `customer_memberships` row per customer user; created in **same transaction** as first customer registration (and backfill migration for existing customers).
+- **QR payload:** opaque public token only, e.g. prefix `DC1.` + 128-bit random base64url — **not** UUID, phone, email, or JWT.
+- **DB:** store `token_hash` (SHA-256, unique) for staff lookup; store `token` (or app-encrypted ciphertext) for stable customer display — high entropy, rate-limited lookup API.
+- **Rotation/revocation:** optional `revoked_at` / reissue admin action — **future**; V1 permanent token unless security incident.
+
+### 32.4 Business configuration (summary)
+
+**Implemented in §34 (L2).** Registry + `business_settings` + `business_configuration_audits` + ERP Settings UI. Earning uses these keys at completion time (§36).
+
+### 32.5 Loyalty (summary)
+
+- **Earn formula:** `points = floor(eligible_amount_minor / spend_amount_minor) * points_per_spend_block` (integer math; **floor** recommended).
+- **Eligible amount (L6):** `order.total_amount_minor` = **final money paid after loyalty discount** (earn uses post-redemption payable amount).
+- **Snapshot:** store spend block + points per block + eligible minor on each **EARN** ledger row.
+- **Wallet:** stored `points_balance` on `customer_loyalty_wallets` + immutable `loyalty_transactions`; update in one transaction with earn.
+- **Exactly-once earn:** `UNIQUE (source_order_id, type)` on ledger (EARN + REDEEM + REVERSAL per order); `orders.loyalty_processed_at` claim marker for earn.
+
+### 32.6 Swagger surfaces (planned)
+
+| Surface | Paths (conceptual) |
+|---------|-------------------|
+| **Customer** (`customer.openapi.json`) | `GET /api/membership`, `GET /api/loyalty`, `GET /api/loyalty/transactions` |
+| **ERP** (`erp.openapi.json`) | `GET/PUT /api/admin/settings/business`, `GET .../audits` (**L2**); `POST /api/admin/membership/lookup` (**L3**) |
+
+Full design report: product/architecture review **2026-10-19** (chat deliverable).
+
+---
+
+---
+
+## 33. ORDER FULFILLMENT F1 (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-19)  
+> **Module:** `src/modules/orders/lifecycle/updateFulfillmentStatus.service.ts`
+
+### 33.1 Transitions (forward-only)
+
+| From | To | Allowed |
+|------|-----|---------|
+| `CONFIRMED` | `PREPARING` | Yes |
+| `PREPARING` | `READY` | Yes |
+| `READY` | `COMPLETED` | Yes |
+| Any skip / backward | | **No** |
+
+Requires `branch_acceptance_status = ACCEPTED`, order not `CANCELLED` / not already `COMPLETED`.
+
+### 33.2 API
+
+| Method | Path | Roles |
+|--------|------|-------|
+| `PATCH` | `/api/admin/orders/:orderId/status` | ADMIN (any branch), MANAGER/EMPLOYEE (assigned branch) |
+
+Body: `{ "status": "PREPARING" | "READY" | "COMPLETED" }`.
+
+Errors: `ORDER_INVALID_FULFILLMENT_TRANSITION`, `ORDER_ALREADY_COMPLETED`, `ORDER_ALREADY_FINALIZED`, `ORDER_FORBIDDEN`.
+
+### 33.3 Concurrency
+
+`SELECT … FOR UPDATE` on order row; conditional `updateMany` on expected `status` + `ACCEPTED` intake.
+
+### 33.4 DTO flags (ERP)
+
+`canStartPreparing`, `canMarkReady`, `canComplete` on `AdminOrderPublic` (backend-derived).
+
+### 33.5 Stock / loyalty
+
+No stock changes on fulfillment transitions. **L4 loyalty earn** runs in the same transaction when status becomes `COMPLETED` (§36).
+
+### 33.6 OpenAPI
+
+Master **v1.17.0**; ERP-only path in `surfacePathRegistry.ts`.
+
+---
+
+---
+
+## 34. BUSINESS CONFIGURATION L2 (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-20)  
+> **Module:** `src/modules/businessConfig/`  
+> **Migration:** `20261020000000_add_business_configuration_l2`
+
+### 34.1 Models (organization DB)
+
+| Model | Table | Purpose |
+|-------|-------|---------|
+| `BusinessSetting` | `business_settings` | Current value per registry key (`key` PK, `value_json`, `updated_by_user_id`) |
+| `BusinessConfigurationAudit` | `business_configuration_audits` | Append-only change history |
+
+### 34.2 Registry keys (initial)
+
+| Key | Type | Default |
+|-----|------|---------|
+| `loyalty.enabled` | boolean | `false` |
+| `loyalty.spend_amount_minor` | integer (halalas) | `1000` (10.00 SAR) |
+| `loyalty.points_per_spend_block` | integer | `1` |
+
+**Fallback:** if no DB row, `getBusinessSetting()` returns registry default (no seed required at startup).
+
+### 34.3 APIs (ADMIN only)
+
+| Method | Path |
+|--------|------|
+| `GET` | `/api/admin/settings/business` |
+| `PUT` | `/api/admin/settings/business` |
+| `GET` | `/api/admin/settings/business/audits` |
+
+Batch `PUT` is atomic (single transaction: upsert + audit per changed key). OpenAPI **v1.18.0**, ERP surface only.
+
+### 34.4 Registry keys (L6 redemption — same table)
+
+| Key | Type | Default |
+|-----|------|---------|
+| `loyalty.redemption_enabled` | boolean | `false` |
+| `loyalty.redemption_points` | integer | `10` |
+| `loyalty.redemption_value_minor` | integer (halalas) | `100` (1.00 SAR) |
+
+Independent from earning keys; not derived from earn rate.
+
+### 34.5 Not implemented
+
+6+1 cups, manual staff point adjustments, general refund earning reversal.
+
+---
+
+## 35. MEMBERSHIP IDENTITY L3 (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-20)  
+> **Module:** `src/modules/membership/`  
+> **Migration:** `20261020100000_add_customer_memberships_l3`
+
+### 35.1 Model (`customer_memberships`)
+
+| Field | Purpose |
+|-------|---------|
+| `customer_user_id` | UNIQUE FK → `users.id` (one membership per customer) |
+| `membership_token` | Stable opaque `DC1.*` string returned to owning customer only (V1 stored retrievable in org DB) |
+| `token_hash` | UNIQUE SHA-256 hex for staff lookup index |
+| `issued_at` | Member-since timestamp |
+
+**Security (V1):** Plaintext retrievable token in tenant DB for stable QR display. Never log token values. Staff lookup responses omit raw token/hash. Future: encryption at rest or rotation/reissue admin flow.
+
+### 35.2 Token format
+
+`DC1.` + 22-char base64url encoding of **16 random bytes** (128-bit). Generated with Node `crypto.randomBytes` only.
+
+### 35.3 Lifecycle
+
+| Event | Behavior |
+|-------|----------|
+| New customer OTP registration | Same transaction: user + CUSTOMER role + membership row |
+| Existing customer login | Reuses membership; **does not** create per login |
+| Missing membership (legacy) | `npm run membership:backfill` (idempotent) or lazy create on `GET /api/membership` via `ensureCustomerMembership` |
+
+### 35.4 APIs
+
+| Method | Path | Auth |
+|--------|------|------|
+| `GET` | `/api/membership` | CUSTOMER Bearer |
+| `POST` | `/api/admin/membership/lookup` | ADMIN / MANAGER / EMPLOYEE Bearer |
+
+Lookup body: `{ "membershipToken": "DC1...." }`. Errors: `MEMBERSHIP_NOT_FOUND`, `MEMBERSHIP_INVALID`. Staff response includes masked phone (`*** *** 1234`), display name, member since, ACTIVE/INACTIVE, **read-only `pointsBalance`** — **no** token or hash.
+
+### 35.5 Rate limiting
+
+No new global rate-limit subsystem. Endpoints require authentication + role checks (existing OTP rate limits unchanged).
+
+### 35.6 OpenAPI
+
+Master **v1.19.0** — Customer surface: `GET /api/membership`; ERP surface: `POST /api/admin/membership/lookup` only.
+
+### 35.7 Not implemented (post-L4)
+
+Redemption, paying with points, refund/reversal ledger workflow, manual staff adjustments, 6+1 cups, walk-in purchase points from QR scan.
+
+---
+
+## 36. LOYALTY WALLET + EARN L4 (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-20)  
+> **Module:** `src/modules/loyalty/`  
+> **Migration:** `20261020120000_add_loyalty_wallet_l4`
+
+### 36.1 Trigger and formula
+
+- Points awarded **only** when staff transition **`READY` → `COMPLETED`** (`processOrderLoyaltyEarn` inside `updateAdminOrderFulfillmentStatus` transaction).
+- **Not** on create, `PAID`, accept, `CONFIRMED`, `PREPARING`, or `READY` alone.
+- Config from L2: `loyalty.enabled`, `loyalty.spend_amount_minor`, `loyalty.points_per_spend_block` (no hardcoded rates).
+- `eligibleAmountMinor = order.totalAmountMinor`; `points = floor(eligible / spend) * pointsPerBlock` (integer math).
+- If disabled or below threshold: **0 points**, **no EARN row**, order still completes; **`loyalty_processed_at` still set** so later config changes cannot backfill old orders.
+
+### 36.2 Models (organization DB)
+
+| Model | Table | Notes |
+|-------|-------|--------|
+| `CustomerLoyaltyWallet` | `customer_loyalty_wallets` | PK `customer_user_id`; `points_balance` ≥ 0 (CHECK); lazy create on first earn |
+| `LoyaltyTransaction` | `loyalty_transactions` | Types enum includes `EARN` (implemented), `REDEEM`/`REVERSAL`/`ADJUSTMENT` (reserved); **UNIQUE** `source_order_id` for exactly-once earn |
+| `Order.loyaltyProcessedAt` | `orders.loyalty_processed_at` | Claim marker after loyalty handling |
+
+Each EARN stores `eligible_amount_minor` + `earn_config_snapshot_json` `{ enabled, spendAmountMinor, pointsPerSpendBlock }`.
+
+### 36.3 Concurrency / exactly-once
+
+1. Conditional `order.updateMany` where `loyalty_processed_at IS NULL` and `status = COMPLETED` claims processing.  
+2. Wallet: `SELECT … FOR UPDATE` on wallet row; atomic balance update.  
+3. Unique `source_order_id` on EARN prevents duplicate ledger rows on retries.
+
+### 36.4 Customer APIs
+
+| Method | Path | Response |
+|--------|------|----------|
+| `GET` | `/api/loyalty` | `{ pointsBalance, enabled }` |
+| `GET` | `/api/loyalty/transactions` | Paginated EARN history (newest first); `orderNumber` when linked |
+
+### 36.5 ERP
+
+- `POST /api/admin/membership/lookup` includes `pointsBalance` (read-only).
+- `AdminOrderPublic.loyaltyPointsEarned` on completed orders (from EARN ledger) after completion / GET detail.
+
+### 36.6 OpenAPI
+
+Master **v1.20.0** — Customer: `/api/loyalty`, `/api/loyalty/transactions`; ERP: updated lookup + order DTO.
+
+### 36.7 Not implemented (post-L6)
+
+General refund earning reversal, manual staff point adjustments, 6+1 cups, walk-in purchase earning.
+
+### 36.8 Migration command
+
+From `dan_cafe_backend`: `npm run prisma:deploy:organization` (after `npm run prisma:generate`).
+
+---
+
+## 37. LOYALTY POINT REDEMPTION L6 (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-20)  
+> **Module:** `src/modules/loyalty/` (redemption calc/config/services) + `createOrder.service.ts` + cancel/decline/timeout/approve lifecycle  
+> **Migration:** `20261020140000_add_loyalty_redemption_l6`  
+> **OpenAPI:** **v1.22.0**
+
+### 37.1 Business rules
+
+- Optional `loyaltyPointsToRedeem` on customer order create (whole **blocks** only; backend validates).
+- Redemption config is **separate** from earning (`loyalty.redemption_*` vs `loyalty.spend_amount_minor` / `loyalty.points_per_spend_block`).
+- **Discount:** `blocks = points / redemption_points`; `discount_minor = blocks * redemption_value_minor`.
+- **Payable total:** `total_amount_minor = subtotal_amount_minor - loyalty_discount_minor` (never negative; max redeem capped by wallet + order).
+- **Earn (L4):** still on `COMPLETED`, using **`total_amount_minor` after discount** (money actually paid).
+
+### 37.2 Order snapshot fields
+
+| Field | Purpose |
+|-------|---------|
+| `loyalty_points_redeemed` | Points debited at create |
+| `loyalty_discount_minor` | Discount applied |
+| `loyalty_redemption_config_snapshot_json` | `{ pointsPerBlock, valueMinorPerBlock }` at checkout |
+| `loyalty_redemption_restored_at` | Claim marker for cancellation restore |
+
+### 37.3 Ledger
+
+| Type | When | `points_delta` |
+|------|------|----------------|
+| `REDEEM` | Successful order create with points | Negative |
+| `REVERSAL` | Order **CANCELLED** via direct cancel, decline, branch timeout, or approved cancellation request | Positive (restore redeemed points once) |
+
+Wallet row locked (`FOR UPDATE`); `UNIQUE (source_order_id, type)` prevents double REDEEM/REVERSAL.
+
+### 37.4 Deduction timing
+
+Points deducted in the **same DB transaction** as order create (after stock consume and **order row insert**, so `source_order_id` FK is satisfied). Idempotent replay returns existing order — no second REDEEM.
+
+### 37.5 Customer API
+
+`GET /api/loyalty` adds: `earningEnabled`, `spendAmountMinor`, `pointsPerSpendBlock` (checkout earn preview), plus `redemptionEnabled`, `redemptionPointsPerBlock`, `redemptionValueMinorPerBlock`. Field `enabled` mirrors `earningEnabled`.
+
+`CreateOrderBody.loyaltyPointsToRedeem` (optional). Errors: `LOYALTY_REDEMPTION_DISABLED`, `LOYALTY_INSUFFICIENT_POINTS`, `LOYALTY_INVALID_REDEMPTION_AMOUNT`, `LOYALTY_REDEMPTION_EXCEEDS_ORDER_TOTAL`.
+
+`OrderPublic`: `loyaltyPointsRedeemed`, `loyaltyDiscount`, `subtotal` (pre-discount merchandise), `total` (final payable).
+
+### 37.6 Not implemented
+
+Membership tiers, manual staff point adjustment, walk-in loyalty, receipt upload, **general** payment-refund earning reversal (only redemption restore on cancel paths above). **Cup rewards:** see §38 (separate program).
+
+### 37.7 Migration command
+
+From `dan_cafe_backend`:
+
+```bash
+npm run prisma:generate && npm run prisma:deploy:organization
+```
+
+---
+
+## 38. CUP REWARD PROGRAM C1 (CURRENT IMPLEMENTATION)
+
+> **Status:** **IMPLEMENTED** (2026-10-24)  
+> **Module:** `src/modules/cupRewards/` + order create/fulfillment/cancel integration  
+> **Migration:** `20261024160000_add_cup_rewards_c1`  
+> **OpenAPI:** customer `GET /api/cup-rewards`, `CreateOrderBody.useCupReward`, order cup fields; ERP product `isCupRewardEligible`, membership lookup cup summary
+
+### 38.1 Separate from loyalty points
+
+Cup stamps and free cups use **`customer_cup_reward_accounts`** and **`cup_reward_transactions`** — not `loyalty_transactions`. Organization-wide / cross-branch progress on the customer account.
+
+### 38.2 Business rules
+
+- **One eligible completed order/visit = one stamp** (not one stamp per drink quantity in the same order).
+- **Dynamic Nth cup free:** `cups.free_cup_number` (default **7** → complete **6** paid qualifying visits → **7th** eligible cup free). Required paid cups = `freeCupNumber - 1`.
+- Stamp awarded only when order transitions to **`COMPLETED`** (same timing authority as loyalty earn).
+- **Product eligibility:** `products.is_cup_reward_eligible`; order items store `is_cup_reward_eligible_snapshot`.
+- **Free cup redemption:** optional `useCupReward` on order create; backend applies discount to **lowest-priced eligible** line (one unit). Pricing order: merchandise subtotal → **cup discount** → loyalty discount → payable total. Loyalty **earn** uses final payable after both discounts.
+- **Cancellation:** `restoreCupRewardOnce` restores a redeemed free cup exactly once (parallel to loyalty redemption restore).
+
+### 38.3 Exactly-once
+
+- `orders.cup_processed_at` claim + `UNIQUE (source_order_id, type)` on `cup_reward_transactions` for `STAMP_EARNED`, `FREE_CUP_REDEEMED`, `REWARD_RESTORED`.
+- Config change: current target reconciles progress on summary read (may grant pending free cups without deleting history).
+
+### 38.4 Configuration keys
+
+| Key | Default |
+|-----|---------|
+| `cups.enabled` | `false` |
+| `cups.free_cup_number` | `7` (min 2) |
+
+### 38.5 Migration command
+
+From `dan_cafe_backend`:
+
+```bash
+npm run prisma:generate && npm run prisma:deploy:organization
+```
+
+---
+
+*End of master technical documentation (v1.36.0 — C1 cup reward program implemented).*

@@ -7,6 +7,8 @@ export type CreateOrderFingerprintInput = {
   pickupAt: string;
   items: Array<{ productId: string; quantity: number }>;
   customerNote?: string | null;
+  loyaltyPointsToRedeem?: number;
+  useCupReward?: boolean;
 };
 
 export function buildCreateOrderFingerprint(input: CreateOrderFingerprintInput): string {
@@ -14,6 +16,8 @@ export function buildCreateOrderFingerprint(input: CreateOrderFingerprintInput):
     branchId: input.branchId,
     pickupAt: input.pickupAt,
     customerNote: input.customerNote ?? null,
+    loyaltyPointsToRedeem: input.loyaltyPointsToRedeem ?? 0,
+    useCupReward: input.useCupReward ?? false,
     items: [...input.items]
       .map((line) => ({ productId: line.productId, quantity: line.quantity }))
       .sort((a, b) => a.productId.localeCompare(b.productId)),

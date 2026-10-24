@@ -45,6 +45,7 @@ type MockStore = {
   challenge: ChallengeRow;
   users: MockUser[];
   userRoles: Array<{ userId: string; roleKey: string }>;
+  memberships: Array<{ customerUserId: string; membershipToken: string }>;
   refreshCreates: Array<Record<string, unknown>>;
   transactionCalls: number;
 };
@@ -70,6 +71,7 @@ function createVerifyMockPrisma(initial?: Partial<ChallengeRow>): {
     },
     users: [],
     userRoles: [],
+    memberships: [],
     refreshCreates: [],
     transactionCalls: 0,
   };
@@ -182,6 +184,30 @@ function createVerifyMockPrisma(initial?: Partial<ChallengeRow>): {
         return { id: 'refresh-row-uuid' };
       },
     },
+    customerMembership: {
+      findUnique: async (args: { where: { customerUserId?: string } }) => {
+        if (args.where.customerUserId) {
+          return (
+            store.memberships.find((m) => m.customerUserId === args.where.customerUserId) ??
+            null
+          );
+        }
+        return null;
+      },
+      create: async (args: {
+        data: { customerUserId: string; membershipToken: string; tokenHash: string };
+      }) => {
+        store.memberships.push({
+          customerUserId: args.data.customerUserId,
+          membershipToken: args.data.membershipToken,
+        });
+        return {
+          id: 'membership-uuid',
+          issuedAt: new Date('2026-10-05T00:30:00.000Z'),
+          ...args.data,
+        };
+      },
+    },
   };
 
   const prisma = {
@@ -233,6 +259,8 @@ describe('verifyCustomerOtp', () => {
     assert.ok(store.challenge.consumed_at);
     assert.equal(store.refreshCreates.length, 1);
     assert.equal(store.refreshCreates[0]?.authMethod, RefreshTokenAuthMethod.OTP);
+    assert.equal(store.memberships.length, 1);
+    assert.ok(store.memberships[0]?.membershipToken.startsWith('DC1.'));
   });
 
   it('logs in existing ACTIVE customer', async () => {
@@ -259,6 +287,7 @@ describe('verifyCustomerOtp', () => {
     assert.equal(result.flow, 'login');
     assert.equal(result.user.id, 'existing-user-uuid');
     assert.ok(store.users[0]?.lastLoginAt);
+    assert.equal(store.memberships.length, 0);
   });
 
   it('promotes PENDING_VERIFICATION to ACTIVE on login', async () => {

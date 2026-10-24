@@ -42,10 +42,18 @@ describe('OpenAPI multi-surface Swagger', () => {
     const paths = Object.keys(getSurfaceOpenApiDocument('customer').paths);
     assert.ok(paths.includes('/api/auth/customer/otp/request'));
     assert.ok(paths.includes('/api/branches/{branchId}/menu'));
+    assert.ok(paths.includes('/api/branches/{branchId}/products/latest'));
     assert.ok(paths.includes('/api/orders'));
+    assert.ok(paths.includes('/api/membership'));
+    assert.ok(paths.includes('/api/loyalty'));
+    assert.ok(paths.includes('/api/loyalty/transactions'));
+    assert.ok(paths.includes('/api/cup-rewards'));
+    assert.ok(!paths.includes('/api/admin/membership/lookup'));
     assert.ok(!paths.includes('/api/admin/staff'));
     assert.ok(!paths.includes('/api/admin/orders'));
     assert.ok(!paths.includes('/api/auth/staff/login'));
+    assert.ok(!paths.includes('/api/admin/settings/business'));
+    assert.ok(!paths.includes('/api/admin/settings/business/audits'));
   });
 
   it('Customer surface retains bearerAuth for secured operations', () => {
@@ -76,6 +84,10 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(!paths.includes('/api/orders'));
     assert.ok(!paths.includes('/api/auth/customer/otp/request'));
     assert.ok(!paths.includes('/api/auth/me'));
+    assert.ok(paths.includes('/api/admin/settings/business'));
+    assert.ok(paths.includes('/api/admin/settings/business/audits'));
+    assert.ok(paths.includes('/api/admin/membership/lookup'));
+    assert.ok(!paths.includes('/api/membership'));
   });
 
   it('Super Admin only documents existing platform endpoints (health today)', () => {

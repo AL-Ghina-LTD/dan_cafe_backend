@@ -2,7 +2,11 @@ import type { Response } from 'express';
 
 import { AuthError } from '../../modules/auth/errors';
 import { AuthConfigurationError } from '../../modules/auth/otp/config';
+import { BusinessConfigError } from '../../modules/businessConfig/errors';
 import { BranchError } from '../../modules/branches/errors';
+import { CupRewardError } from '../../modules/cupRewards/errors';
+import { LoyaltyError } from '../../modules/loyalty/errors';
+import { MembershipError } from '../../modules/membership/errors';
 import { MenuError } from '../../modules/menu/errors';
 import { OrderError } from '../../modules/orders/errors';
 import { StockError } from '../../modules/stock/errors';
@@ -12,7 +16,11 @@ import { TenantResolutionError } from '../../tenant/errors';
 type DomainError =
   | AuthError
   | BranchError
+  | BusinessConfigError
   | MenuError
+  | MembershipError
+  | LoyaltyError
+  | CupRewardError
   | OrderError
   | StockError
   | StaffError
@@ -21,7 +29,11 @@ type DomainError =
 const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
   AuthError,
   BranchError,
+  BusinessConfigError,
   MenuError,
+  MembershipError,
+  LoyaltyError,
+  CupRewardError,
   OrderError,
   StockError,
   StaffError,

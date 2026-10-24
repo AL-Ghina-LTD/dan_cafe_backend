@@ -1,13 +1,25 @@
 import type { ValidationError as JoiValidationError, ValidationErrorItem } from 'joi';
 
+import { BusinessConfigError, type BusinessConfigErrorCode } from '../../modules/businessConfig/errors';
 import { AuthError, type AuthErrorCode } from '../../modules/auth/errors';
 import { BranchError, type BranchErrorCode } from '../../modules/branches/errors';
+import { LoyaltyError, type LoyaltyErrorCode } from '../../modules/loyalty/errors';
+import { MembershipError, type MembershipErrorCode } from '../../modules/membership/errors';
 import { MenuError, type MenuErrorCode } from '../../modules/menu/errors';
 import { OrderError, type OrderErrorCode } from '../../modules/orders/errors';
 import { StockError, type StockErrorCode } from '../../modules/stock/errors';
 import { StaffError, type StaffErrorCode } from '../../modules/staff/errors';
 
-export type ValidationDomain = 'auth' | 'branch' | 'menu' | 'orders' | 'staff' | 'stock';
+export type ValidationDomain =
+  | 'auth'
+  | 'branch'
+  | 'businessConfig'
+  | 'menu'
+  | 'membership'
+  | 'loyalty'
+  | 'orders'
+  | 'staff'
+  | 'stock';
 
 function messageFromDetail(detail: ValidationErrorItem): string {
   if (detail.type === 'object.min' && detail.context?.limit === 1) {
@@ -70,6 +82,36 @@ export function throwFromJoiError(
     );
   }
 
+  if (domain === 'businessConfig') {
+    throw new BusinessConfigError(
+      ((detail.context?.businessConfigCode as BusinessConfigErrorCode | undefined) ??
+        (defaultCode as BusinessConfigErrorCode | undefined) ??
+        'BUSINESS_CONFIG_VALIDATION_ERROR') as BusinessConfigErrorCode,
+      400,
+      message,
+    );
+  }
+
+  if (domain === 'membership') {
+    throw new MembershipError(
+      ((detail.context?.membershipCode as MembershipErrorCode | undefined) ??
+        (defaultCode as MembershipErrorCode | undefined) ??
+        'MEMBERSHIP_VALIDATION_ERROR') as MembershipErrorCode,
+      400,
+      message,
+    );
+  }
+
+  if (domain === 'loyalty') {
+    throw new LoyaltyError(
+      ((detail.context?.loyaltyCode as LoyaltyErrorCode | undefined) ??
+        (defaultCode as LoyaltyErrorCode | undefined) ??
+        'LOYALTY_VALIDATION_ERROR') as LoyaltyErrorCode,
+      400,
+      message,
+    );
+  }
+
   if (domain === 'orders') {
     throw new OrderError(
       ((detail.context?.orderCode as OrderErrorCode | undefined) ??
@@ -111,6 +153,15 @@ function throwGeneric(domain: ValidationDomain, code: string, message: string): 
   }
   if (domain === 'orders') {
     throw new OrderError(code as OrderErrorCode, 400, message);
+  }
+  if (domain === 'businessConfig') {
+    throw new BusinessConfigError(code as BusinessConfigErrorCode, 400, message);
+  }
+  if (domain === 'membership') {
+    throw new MembershipError(code as MembershipErrorCode, 400, message);
+  }
+  if (domain === 'loyalty') {
+    throw new LoyaltyError(code as LoyaltyErrorCode, 400, message);
   }
   if (domain === 'stock') {
     throw new StockError(code as StockErrorCode, 400, message);

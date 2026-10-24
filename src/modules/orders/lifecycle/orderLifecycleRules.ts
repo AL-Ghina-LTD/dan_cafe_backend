@@ -94,6 +94,50 @@ export function canStaffDeclineOrder(order: Order, now: Date): boolean {
   return canStaffAcceptOrder(order, now);
 }
 
+export function isFulfillmentProgressEligible(order: Order): boolean {
+  if (order.branchAcceptanceStatus !== BranchAcceptanceStatus.ACCEPTED) {
+    return false;
+  }
+  if (isOrderStatusTerminal(order.status)) {
+    return false;
+  }
+  if (isBranchIntakeTerminal(order.branchAcceptanceStatus)) {
+    return false;
+  }
+  return (
+    order.status === OrderStatus.CONFIRMED ||
+    order.status === OrderStatus.PREPARING ||
+    order.status === OrderStatus.READY
+  );
+}
+
+export function requiredFromStatusForFulfillmentTarget(
+  targetStatus: OrderStatus,
+): OrderStatus | null {
+  switch (targetStatus) {
+    case OrderStatus.PREPARING:
+      return OrderStatus.CONFIRMED;
+    case OrderStatus.READY:
+      return OrderStatus.PREPARING;
+    case OrderStatus.COMPLETED:
+      return OrderStatus.READY;
+    default:
+      return null;
+  }
+}
+
+export function canStartPreparing(order: Order): boolean {
+  return isFulfillmentProgressEligible(order) && order.status === OrderStatus.CONFIRMED;
+}
+
+export function canMarkReady(order: Order): boolean {
+  return isFulfillmentProgressEligible(order) && order.status === OrderStatus.PREPARING;
+}
+
+export function canCompleteFulfillment(order: Order): boolean {
+  return isFulfillmentProgressEligible(order) && order.status === OrderStatus.READY;
+}
+
 export function canStaffReviewCancellationPending(
   order: Order,
   cancellationRequest: OrderCancellationRequest | null,
