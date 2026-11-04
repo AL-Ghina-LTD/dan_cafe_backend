@@ -382,10 +382,11 @@ dan_cafe_backend/
 2. Follow **§G mandatory architecture**; add files only under the approved layer (`controller/`, `schema/`, `modules/`, `middleware/`, `routes/`)
 3. Reuse tenant + auth middleware; do not duplicate JWT verification
 4. Update **`src/swagger/source/openapi.master.json`** + **`surfacePathRegistry.ts`**, then run **`npm run openapi:sync`** (regenerates `swagger.json` + `swagger/*.openapi.json`)
-5. Add/update **`src/**/*.test.ts`**
-6. Update **`docs/TECHNICAL_DOCUMENTATION.md`**
-7. Update **this rule’s BACKEND PROJECT STRUCTURE** tree whenever any file or folder is added, removed, renamed, or moved (including `prisma/` migrations, `docs/`, routes, and empty `src/` placeholders) — **same change, no exceptions**
-8. Run `npm test`, `npm run prisma:validate`, `npm run build`
+5. **If the Customer surface changed:** in **`dan_cafe_new_app`**, run **`./generate_sources.sh`** (syncs `customer.openapi.json` and regenerates Flutter **`generated/`** — required for mobile; do not skip)
+6. Add/update **`src/**/*.test.ts`**
+7. Update **`docs/TECHNICAL_DOCUMENTATION.md`**
+8. Update **this rule’s BACKEND PROJECT STRUCTURE** tree whenever any file or folder is added, removed, renamed, or moved (including `prisma/` migrations, `docs/`, routes, and empty `src/` placeholders) — **same change, no exceptions**
+9. Run `npm test`, `npm run prisma:validate`, `npm run build`
 
 ---
 

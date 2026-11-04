@@ -3,16 +3,34 @@ import { BranchStatus } from '@prisma/client-organization';
 
 import { BranchError } from '../../branches/errors';
 import { parseBranchIdParam } from '../../branches/parseBranchId';
+import { normalizeListLimit, normalizeListPage } from '../../orders/listPagination';
 import {
-  buildCustomerBranchMenu,
+  buildCustomerBranchOfferingWhere,
+  customerBranchOfferingOrderBy,
+  CUSTOMER_MENU_DEFAULT_LIMIT,
+  CUSTOMER_MENU_MAX_LIMIT,
+  normalizeCustomerMenuSearch,
+} from './branchMenuQuery';
+import {
+  toCustomerMenuProduct,
   type CustomerBranchMenu,
+  type MenuProductRow,
 } from './branchMenuDto';
 
 export async function getCustomerBranchMenu(input: {
   organizationPrisma: OrganizationPrismaClient;
   branchIdParam: string;
+  page?: number;
+  limit?: number;
+  search?: string;
+  categoryId?: string;
 }): Promise<CustomerBranchMenu> {
   const branchId = parseBranchIdParam(input.branchIdParam);
+  const page = normalizeListPage(input.page);
+  const limit = normalizeListLimit(input.limit, CUSTOMER_MENU_MAX_LIMIT, CUSTOMER_MENU_DEFAULT_LIMIT);
+  const skip = (page - 1) * limit;
+  const search = normalizeCustomerMenuSearch(input.search);
+  const categoryId = input.categoryId?.trim() || undefined;
 
   const branch = await input.organizationPrisma.branch.findFirst({
     where: { id: branchId, status: BranchStatus.ACTIVE },
@@ -22,46 +40,50 @@ export async function getCustomerBranchMenu(input: {
     throw new BranchError('BRANCH_NOT_FOUND', 404, 'Branch not found');
   }
 
-  const offerings = await input.organizationPrisma.branchProduct.findMany({
-    where: {
-      branchId,
-      isAvailable: true,
-      product: {
-        isActive: true,
-        category: { isActive: true },
-      },
-    },
+  const where = buildCustomerBranchOfferingWhere({ branchId, categoryId, search });
+
+  const [total, offerings] = await Promise.all([
+    input.organizationPrisma.branchProduct.count({ where }),
+    input.organizationPrisma.branchProduct.findMany({
+      where,
     include: {
-      stock: { select: { quantity: true } },
       product: {
-        include: {
-          category: {
-            select: {
-              id: true,
-              code: true,
-              nameEn: true,
-              nameAr: true,
-              sortOrder: true,
-              createdAt: true,
+          include: {
+            category: {
+              select: {
+                id: true,
+                code: true,
+                nameEn: true,
+                nameAr: true,
+                sortOrder: true,
+                createdAt: true,
+              },
             },
           },
         },
       },
-    },
-    orderBy: [
-      { product: { category: { sortOrder: 'asc' } } },
-      { product: { category: { nameEn: 'asc' } } },
-      { product: { sortOrder: 'asc' } },
-      { product: { nameEn: 'asc' } },
-      { product: { createdAt: 'asc' } },
-    ],
-  });
+      orderBy: customerBranchOfferingOrderBy,
+      skip,
+      take: limit,
+    }),
+  ]);
 
-  const rows = offerings.map((row) => ({
+  const rows: MenuProductRow[] = offerings.map((row) => ({
     ...row.product,
     isAvailable: row.isAvailable,
-    stockQuantity: row.stock?.quantity ?? 0,
   }));
 
-  return buildCustomerBranchMenu(branch, rows);
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+  return {
+    branch,
+    products: rows.map(toCustomerMenuProduct),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages,
+      hasNextPage: page < totalPages,
+    },
+  };
 }

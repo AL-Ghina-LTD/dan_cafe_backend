@@ -67,6 +67,7 @@ model OrganizationUser {
   loyaltyTransactions            LoyaltyTransaction[]   @relation("CustomerLoyaltyTransactions")
   cupRewardAccount               CustomerCupRewardAccount?
   cupRewardTransactions          CupRewardTransaction[] @relation("CustomerCupRewardTransactions")
+  cupRewardGrants                CupRewardGrant[]       @relation("CustomerCupRewardGrants")
 
   @@index([status])
   @@map("users")
@@ -177,8 +178,9 @@ model Branch {
   longitude       Decimal      @db.Decimal(10, 7)
   timezone        String       @db.VarChar(64)
   status          BranchStatus @default(ACTIVE)
-  isPickupEnabled Boolean      @default(true) @map("is_pickup_enabled")
-  sortOrder       Int          @default(0) @map("sort_order")
+  isPickupEnabled    Boolean      @default(true) @map("is_pickup_enabled")
+  cupRewardsEnabled  Boolean      @default(false) @map("cup_rewards_enabled")
+  sortOrder          Int          @default(0) @map("sort_order")
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -257,9 +259,8 @@ model Product {
   descriptionAr String?  @map("description_ar") @db.Text
   imageUrl      String?  @map("image_url") @db.VarChar(2048)
   price         Decimal  @db.Decimal(10, 2)
-  isActive              Boolean  @default(true) @map("is_active")
-  isCupRewardEligible   Boolean  @default(false) @map("is_cup_reward_eligible")
-  sortOrder             Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -371,14 +372,15 @@ model Order {
   stockRestoredAt          DateTime?              @map("stock_restored_at") @db.Timestamptz(3)
   loyaltyProcessedAt       DateTime?              @map("loyalty_processed_at") @db.Timestamptz(3)
   cupProcessedAt           DateTime?              @map("cup_processed_at") @db.Timestamptz(3)
-  cupRewardUsed            Boolean                @default(false) @map("cup_reward_used")
-  cupRewardDiscountMinor   Int                    @default(0) @map("cup_reward_discount_minor")
-  cupRewardOrderItemId     String?                @map("cup_reward_order_item_id") @db.Uuid
-  cupRewardProductId       String?                @map("cup_reward_product_id") @db.Uuid
-  cupRewardProductNameEn   String?                @map("cup_reward_product_name_en") @db.VarChar(255)
-  cupRewardProductNameAr   String?                @map("cup_reward_product_name_ar") @db.VarChar(255)
-  cupRewardConfigSnapshotJson Json?               @map("cup_reward_config_snapshot_json") @db.JsonB
-  cupRewardRestoredAt      DateTime?              @map("cup_reward_restored_at") @db.Timestamptz(3)
+  cupRewardUsed               Boolean                @default(false) @map("cup_reward_used")
+  cupRewardDiscountMinor      Int                    @default(0) @map("cup_reward_discount_minor")
+  cupRewardValueMinor         Int                    @default(0) @map("cup_reward_value_minor")
+  cupRewardGrantId            String?                @map("cup_reward_grant_id") @db.Uuid
+  cupRewardConfigSnapshotJson Json?                  @map("cup_reward_config_snapshot_json") @db.JsonB
+  cupRewardRestoredAt         DateTime?              @map("cup_reward_restored_at") @db.Timestamptz(3)
+  pickupQrToken               String?                @unique @map("pickup_qr_token") @db.VarChar(64)
+  pickupQrTokenHash           String?                @unique @map("pickup_qr_token_hash") @db.Char(64)
+  pickupQrConsumedAt          DateTime?              @map("pickup_qr_consumed_at") @db.Timestamptz(3)
   createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -390,8 +392,11 @@ model Order {
   cancellationRequest   OrderCancellationRequest?
   loyaltyTransactions    LoyaltyTransaction[]      @relation("OrderLoyaltyTransactions")
   cupRewardTransactions  CupRewardTransaction[]    @relation("OrderCupRewardTransactions")
+  cupRewardGrant         CupRewardGrant?           @relation("OrderCupRewardGrant", fields: [cupRewardGrantId], references: [id], onDelete: SetNull)
+  redeemedCupRewardGrant CupRewardGrant?           @relation("CupRewardGrantRedeemedOrder")
 
   @@index([customerUserId, createdAt(sort: Desc)])
+  @@index([cupRewardGrantId])
   @@index([branchId, status, pickupAt])
   @@index([branchId, branchAcceptanceStatus, branchResponseDeadlineAt])
   @@index([paymentStatus])
@@ -407,9 +412,8 @@ model OrderItem {
   productNameAr         String   @map("product_name_ar") @db.VarChar(255)
   unitPriceAmountMinor  Int      @map("unit_price_amount_minor")
   quantity              Int      @db.SmallInt
-  lineTotalAmountMinor      Int      @map("line_total_amount_minor")
-  isCupRewardEligibleSnapshot Boolean @default(false) @map("is_cup_reward_eligible_snapshot")
-  sortOrder                 Int      @default(0) @map("sort_order") @db.SmallInt
+  lineTotalAmountMinor Int      @map("line_total_amount_minor")
+  sortOrder            Int      @default(0) @map("sort_order") @db.SmallInt
   createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -576,6 +580,11 @@ enum CupRewardTransactionType {
   REWARD_RESTORED
 }
 
+enum CupRewardGrantStatus {
+  AVAILABLE
+  REDEEMED
+}
+
 model CustomerCupRewardAccount {
   customerUserId    String   @id @map("customer_user_id") @db.Uuid
   currentProgress   Int      @default(0) @map("current_progress")
@@ -596,14 +605,36 @@ model CupRewardTransaction {
   progressAfter          Int                      @default(0) @map("progress_after")
   availableFreeCupsDelta Int                      @default(0) @map("available_free_cups_delta")
   availableFreeCupsAfter Int                      @default(0) @map("available_free_cups_after")
+  rewardValueMinor       Int?                     @map("reward_value_minor")
   sourceOrderId          String?                  @map("source_order_id") @db.Uuid
+  cupRewardGrantId       String?                  @map("cup_reward_grant_id") @db.Uuid
   configSnapshotJson     Json?                    @map("config_snapshot_json") @db.JsonB
   createdAt              DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
 
   customer    OrganizationUser @relation("CustomerCupRewardTransactions", fields: [customerUserId], references: [id], onDelete: Cascade)
   sourceOrder Order?           @relation("OrderCupRewardTransactions", fields: [sourceOrderId], references: [id], onDelete: Restrict)
+  cupRewardGrant CupRewardGrant? @relation(fields: [cupRewardGrantId], references: [id], onDelete: SetNull)
 
   @@unique([sourceOrderId, type])
   @@index([customerUserId, createdAt(sort: Desc)])
   @@map("cup_reward_transactions")
+}
+
+model CupRewardGrant {
+  id                 String               @id @default(uuid()) @db.Uuid
+  customerUserId     String               @map("customer_user_id") @db.Uuid
+  rewardValueMinor   Int                  @map("reward_value_minor")
+  configSnapshotJson Json?                @map("config_snapshot_json") @db.JsonB
+  earnedAt           DateTime             @default(now()) @map("earned_at") @db.Timestamptz(3)
+  status             CupRewardGrantStatus @default(AVAILABLE)
+  redeemedAt         DateTime?            @map("redeemed_at") @db.Timestamptz(3)
+  redeemedOrderId    String?              @unique @map("redeemed_order_id") @db.Uuid
+
+  customer      OrganizationUser       @relation("CustomerCupRewardGrants", fields: [customerUserId], references: [id], onDelete: Cascade)
+  redeemedOrder    Order?                 @relation("CupRewardGrantRedeemedOrder", fields: [redeemedOrderId], references: [id], onDelete: SetNull)
+  ordersUsingGrant Order[]                @relation("OrderCupRewardGrant")
+  transactions  CupRewardTransaction[]
+
+  @@index([customerUserId, status, earnedAt])
+  @@map("cup_reward_grants")
 }

@@ -64,13 +64,14 @@ export async function getCustomerOrders(req: Request, res: Response): Promise<vo
 
   try {
     const customer = readCustomerAuth(req);
-    const query = req.query as { page?: number; limit?: number };
+    const query = req.query as { page?: number; limit?: number; filter?: string };
 
     const result = await listCustomerOrders({
       organizationPrisma: req.tenant!.organizationPrisma,
       customerUserId: customer.userId,
       page: query.page,
       limit: query.limit,
+      filter: query.filter,
     });
 
     res.status(200).json({ success: true, data: result });

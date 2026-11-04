@@ -12,14 +12,11 @@ import { parseOrderIdParam } from '../parseOrderId';
 import { appendOrderStatusEvent } from './appendOrderStatusEvent';
 import { ensureBranchAcceptanceDeadline } from './ensureBranchAcceptanceDeadline';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
-import { processOrderLoyaltyEarn } from '../../loyalty/processOrderLoyaltyEarn.service';
-import { processOrderCupStampEarn } from '../../cupRewards/processOrderCupStampEarn.service';
 import { requiredFromStatusForFulfillmentTarget } from './orderLifecycleRules';
 
 const FULFILLMENT_TARGET_STATUSES: ReadonlySet<OrderStatus> = new Set([
   OrderStatus.PREPARING,
   OrderStatus.READY,
-  OrderStatus.COMPLETED,
 ]);
 
 function fulfillmentNote(toStatus: OrderStatus): string {
@@ -28,8 +25,6 @@ function fulfillmentNote(toStatus: OrderStatus): string {
       return 'Start preparing order';
     case OrderStatus.READY:
       return 'Order ready for pickup';
-    case OrderStatus.COMPLETED:
-      return 'Order completed';
     default:
       return 'Fulfillment status updated';
   }
@@ -50,11 +45,18 @@ export async function updateAdminOrderFulfillmentStatus(input: {
   }
 
   const targetStatus = input.targetStatusRaw.trim().toUpperCase() as OrderStatus;
+  if (targetStatus === OrderStatus.COMPLETED) {
+    throw new OrderError(
+      'ORDER_PICKUP_CONFIRMATION_REQUIRED',
+      409,
+      'Use confirm pickup to complete ready orders',
+    );
+  }
   if (!FULFILLMENT_TARGET_STATUSES.has(targetStatus)) {
     throw new OrderError(
       'ORDER_VALIDATION_ERROR',
       400,
-      'status must be PREPARING, READY, or COMPLETED',
+      'status must be PREPARING or READY',
     );
   }
 
@@ -126,19 +128,9 @@ export async function updateAdminOrderFulfillmentStatus(input: {
       note: fulfillmentNote(targetStatus),
     });
 
-    let loyaltyPointsEarned: number | null = null;
-    if (targetStatus === OrderStatus.COMPLETED) {
-      const reloadedForCompletion = await lockOrderForUpdateById(tx, order.id);
-      await processOrderCupStampEarn(tx, reloadedForCompletion, now);
-      const loyaltyResult = await processOrderLoyaltyEarn(tx, reloadedForCompletion, now);
-      loyaltyPointsEarned = loyaltyResult.pointsEarned;
-    }
-
     const reloaded = await lockOrderForUpdateById(tx, order.id);
     return {
-      order: toAdminOrderPublic(reloaded, now, {
-        loyaltyPointsEarned,
-      }),
+      order: toAdminOrderPublic(reloaded, now),
       changed: true,
     };
   });

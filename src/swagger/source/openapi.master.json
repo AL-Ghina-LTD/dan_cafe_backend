@@ -1070,7 +1070,7 @@
       "patch": {
         "tags": ["AdminOrders"],
         "operationId": "patchAdminOrderFulfillmentStatus",
-        "summary": "Advance order fulfillment (CONFIRMED→PREPARING→READY→COMPLETED; forward-only)",
+        "summary": "Advance order fulfillment (CONFIRMED→PREPARING→READY; use confirm-pickup to complete)",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/OrganizationSlugHeader" },
@@ -1095,6 +1095,82 @@
           },
           "409": {
             "description": "Invalid transition or already completed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/orders/{orderId}/confirm-pickup": {
+      "post": {
+        "tags": ["AdminOrders"],
+        "operationId": "postAdminOrderConfirmPickup",
+        "summary": "Confirm order pickup (READY→COMPLETED; branch-scoped staff)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConfirmOrderPickupBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order completed after pickup confirmation",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminOrderDetailSuccess" }
+              }
+            }
+          },
+          "409": {
+            "description": "Not ready, already completed, or invalid pickup state",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/branches/{branchId}/pickup/lookup": {
+      "post": {
+        "tags": ["AdminOrders"],
+        "operationId": "postAdminBranchPickupLookup",
+        "summary": "Lookup order for pickup verification by QR token or order number (branch-scoped)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "branchId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AdminPickupLookupBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matching order for staff review (does not complete pickup)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminOrderDetailSuccess" }
+              }
+            }
+          },
+          "404": {
+            "description": "Order or QR not found",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/OrderErrorResponse" }
@@ -1498,22 +1574,64 @@
         }
       }
     },
-    "/api/branches/{branchId}/menu": {
+    "/api/branches/{branchId}/menu/categories": {
       "get": {
         "tags": ["Branches"],
-        "operationId": "getBranchMenu",
-        "summary": "Customer branch menu (offered + available products only)",
-        "description": "Requires ACTIVE branch. Products must have branch_products row, isAvailable=true, active master product and category. Uses master price (Decimal as string).",
+        "operationId": "getBranchMenuCategories",
+        "summary": "Customer branch menu categories",
+        "description": "Active categories that have at least one offered, available product at the branch (active master product and category).",
         "parameters": [
           { "$ref": "#/components/parameters/OrganizationSlugHeader" },
           { "name": "branchId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": {
           "200": {
-            "description": "Menu grouped by category",
+            "description": "Branch menu categories",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CustomerBranchMenuCategoriesSuccess" }
+              }
+            }
+          },
+          "404": {
+            "description": "Branch not found or inactive",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BranchErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches/{branchId}/menu": {
+      "get": {
+        "tags": ["Branches"],
+        "operationId": "getBranchMenu",
+        "summary": "Customer branch menu products (paginated)",
+        "description": "Requires ACTIVE branch. Products must have branch_products row, isAvailable=true, active master product and category. Uses master price (Decimal as string). Supports optional case-insensitive name search (English and Arabic), category filter, and cursor-stable pagination.",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "branchId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } },
+          { "name": "search", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 128 }, "description": "Optional product name search (English or Arabic). Empty or omitted means no search filter." },
+          { "name": "categoryId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Optional category filter. Omit for all products at the branch." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated branch menu products",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/CustomerBranchMenuSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BranchErrorResponse" }
               }
             }
           },
@@ -1533,7 +1651,7 @@
         "tags": ["Branches"],
         "operationId": "getBranchLatestProducts",
         "summary": "Latest products for a branch (newest first, max 5)",
-        "description": "Returns up to five most recently created products offered at the branch with the same availability rules as the branch menu (active product/category, branch offering isAvailable=true, stock reflected in isInStock).",
+        "description": "Returns up to five most recently created available products offered at the branch (active product/category, branch offering isAvailable=true).",
         "parameters": [
           { "$ref": "#/components/parameters/OrganizationSlugHeader" },
           { "name": "branchId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
@@ -1544,6 +1662,51 @@
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/CustomerBranchLatestProductsSuccess" }
+              }
+            }
+          },
+          "404": {
+            "description": "Branch not found or inactive",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BranchErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/branches/{branchId}/products/best-selling": {
+      "get": {
+        "tags": ["Branches"],
+        "operationId": "getBranchBestSellingProducts",
+        "summary": "Best-selling products for a branch (by completed order quantity)",
+        "description": "Returns products ranked by total units sold on COMPLETED orders for the branch. Only products currently available at the branch are included (active product/category, branch offering isAvailable=true). Uses live product name, image, and price—not order line snapshots. Returns an empty list when the branch has no qualifying sales history.",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "branchId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 },
+            "description": "Maximum number of products to return (default 5, max 10)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Best-selling branch products",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CustomerBranchBestSellingProductsSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit query parameter",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BranchErrorResponse" }
               }
             }
           },
@@ -1719,7 +1882,7 @@
         "tags": ["CustomerOrders"],
         "operationId": "createCustomerOrder",
         "summary": "Create pickup order",
-        "description": "Requires CUSTOMER JWT and Idempotency-Key header. Prices are calculated server-side (VAT-inclusive). Validates branch_products.isAvailable and numeric branch stock. Development: successful create marks payment as PAID and decrements stock atomically.",
+        "description": "Requires CUSTOMER JWT and Idempotency-Key header. Prices are calculated server-side (VAT-inclusive). Validates branch_products.isAvailable (availability-only; no quantity inventory). Development: successful create marks payment as PAID.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/OrganizationSlugHeader" },
@@ -1776,12 +1939,21 @@
       "get": {
         "tags": ["CustomerOrders"],
         "operationId": "listCustomerOrders",
-        "summary": "List own orders",
+        "summary": "List own orders (paginated; server-side all/active/past filter)",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/OrganizationSlugHeader" },
           { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50 } }
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["all", "active", "past"],
+              "default": "all"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -2370,6 +2542,7 @@
           "timezone",
           "status",
           "isPickupEnabled",
+          "cupRewardsEnabled",
           "sortOrder",
           "openingHours"
         ],
@@ -2391,6 +2564,10 @@
           "timezone": { "type": "string", "example": "Asia/Riyadh" },
           "status": { "$ref": "#/components/schemas/BranchStatus" },
           "isPickupEnabled": { "type": "boolean" },
+          "cupRewardsEnabled": {
+            "type": "boolean",
+            "description": "When true, every completed customer order at this branch earns one cup reward stamp"
+          },
           "sortOrder": { "type": "integer" },
           "openingHours": {
             "type": "array",
@@ -2479,6 +2656,7 @@
           "timezone": { "type": "string" },
           "status": { "$ref": "#/components/schemas/BranchStatus" },
           "isPickupEnabled": { "type": "boolean", "default": true },
+          "cupRewardsEnabled": { "type": "boolean", "default": false },
           "sortOrder": { "type": "integer", "default": 0 },
           "openingHours": {
             "type": "array",
@@ -2506,6 +2684,7 @@
           "longitude": { "type": "number", "format": "double" },
           "timezone": { "type": "string" },
           "isPickupEnabled": { "type": "boolean" },
+          "cupRewardsEnabled": { "type": "boolean" },
           "sortOrder": { "type": "integer", "description": "ADMIN only" },
           "openingHours": {
             "type": "array",
@@ -2620,7 +2799,7 @@
       },
       "Product": {
         "type": "object",
-        "required": ["id", "code", "nameEn", "nameAr", "price", "isActive", "isCupRewardEligible", "sortOrder", "category"],
+        "required": ["id", "code", "nameEn", "nameAr", "price", "isActive", "sortOrder", "category"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "code": { "type": "string" },
@@ -2631,7 +2810,6 @@
           "imageUrl": { "type": "string", "nullable": true },
           "price": { "type": "string", "example": "18.00", "description": "Decimal(10,2) serialized as string" },
           "isActive": { "type": "boolean" },
-          "isCupRewardEligible": { "type": "boolean", "description": "Whether this product counts toward cup stamp earning and free-cup redemption" },
           "sortOrder": { "type": "integer" },
           "category": { "$ref": "#/components/schemas/ProductCategorySummary" }
         }
@@ -2649,8 +2827,7 @@
           "imageUrl": { "type": "string", "nullable": true },
           "price": { "type": "string", "example": "18.00" },
           "sortOrder": { "type": "integer", "default": 0 },
-          "isActive": { "type": "boolean", "default": true },
-          "isCupRewardEligible": { "type": "boolean", "default": false }
+          "isActive": { "type": "boolean", "default": true }
         }
       },
       "ProductUpdateBody": {
@@ -2665,8 +2842,7 @@
           "imageUrl": { "type": "string", "nullable": true },
           "price": { "type": "string" },
           "sortOrder": { "type": "integer" },
-          "isActive": { "type": "boolean" },
-          "isCupRewardEligible": { "type": "boolean" }
+          "isActive": { "type": "boolean" }
         }
       },
       "ProductListData": {
@@ -2812,7 +2988,8 @@
           "cupRewardsEnabled",
           "cupCompletedProgress",
           "cupRequiredPaidCups",
-          "cupAvailableFreeCups"
+          "cupAvailableFreeCups",
+          "cupNextRewardValue"
         ],
         "properties": {
           "displayName": { "type": "string" },
@@ -2823,7 +3000,15 @@
           "cupRewardsEnabled": { "type": "boolean" },
           "cupCompletedProgress": { "type": "integer", "minimum": 0 },
           "cupRequiredPaidCups": { "type": "integer", "minimum": 0 },
-          "cupAvailableFreeCups": { "type": "integer", "minimum": 0 }
+          "cupAvailableFreeCups": { "type": "integer", "minimum": 0, "description": "Count of available earned cup rewards" },
+          "cupNextRewardValue": { "type": "string", "description": "FIFO next available reward value (money string)" }
+        }
+      },
+      "CustomerCupRewardAvailableRewardPublic": {
+        "type": "object",
+        "required": ["value"],
+        "properties": {
+          "value": { "type": "string", "description": "FIFO next available reward value (money string)" }
         }
       },
       "CustomerCupRewardSummaryPublic": {
@@ -2831,18 +3016,29 @@
         "required": [
           "enabled",
           "freeCupNumber",
+          "requiredPurchases",
           "completedProgress",
           "requiredPaidCups",
           "remainingUntilReward",
-          "availableFreeCups"
+          "availableRewards",
+          "availableFreeCups",
+          "nextRewardValue",
+          "availableReward"
         ],
         "properties": {
           "enabled": { "type": "boolean" },
-          "freeCupNumber": { "type": "integer", "minimum": 2, "description": "Configured Nth cup that is free" },
-          "completedProgress": { "type": "integer", "minimum": 0, "description": "Stamps toward next free cup under current config" },
-          "requiredPaidCups": { "type": "integer", "minimum": 0, "description": "Qualifying purchases required before free cup (freeCupNumber - 1)" },
+          "freeCupNumber": { "type": "integer", "minimum": 2, "description": "Configured Nth purchase that earns a reward" },
+          "requiredPurchases": { "type": "integer", "minimum": 0, "description": "Qualifying purchases required before reward (freeCupNumber - 1)" },
+          "completedProgress": { "type": "integer", "minimum": 0, "description": "Stamps toward next reward under current config" },
+          "requiredPaidCups": { "type": "integer", "minimum": 0, "description": "Same as requiredPurchases (legacy field name)" },
           "remainingUntilReward": { "type": "integer", "minimum": 0 },
-          "availableFreeCups": { "type": "integer", "minimum": 0 }
+          "availableRewards": { "type": "integer", "minimum": 0 },
+          "availableFreeCups": { "type": "integer", "minimum": 0, "description": "Same as availableRewards (legacy field name)" },
+          "nextRewardValue": { "type": "string", "description": "Configured or FIFO earned reward value (money string)" },
+          "availableReward": {
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/CustomerCupRewardAvailableRewardPublic" }]
+          }
         }
       },
       "CustomerCupRewardSummarySuccess": {
@@ -3133,7 +3329,7 @@
       },
       "CustomerMenuProduct": {
         "type": "object",
-        "required": ["id", "code", "nameEn", "nameAr", "price", "isAvailable", "isInStock", "isCupRewardEligible"],
+        "required": ["id", "code", "nameEn", "nameAr", "price", "isAvailable", "isInStock"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "code": { "type": "string" },
@@ -3144,8 +3340,7 @@
           "imageUrl": { "type": "string", "nullable": true },
           "price": { "type": "string", "example": "18.00" },
           "isAvailable": { "type": "boolean", "description": "Branch manual offering flag" },
-          "isInStock": { "type": "boolean", "description": "True when sellable stock > 0; exact quantity not exposed" },
-          "isCupRewardEligible": { "type": "boolean" }
+          "isInStock": { "type": "boolean", "description": "Legacy alias of isAvailable (availability-only; no quantity inventory)." }
         }
       },
       "StockErrorResponse": {
@@ -3234,9 +3429,50 @@
           }
         }
       },
+      "CustomerMenuCategorySummary": {
+        "type": "object",
+        "required": ["id", "code", "nameEn", "nameAr", "sortOrder"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "code": { "type": "string" },
+          "nameEn": { "type": "string" },
+          "nameAr": { "type": "string" },
+          "imageUrl": { "type": "string", "nullable": true },
+          "sortOrder": { "type": "integer" }
+        }
+      },
+      "CustomerMenuPagination": {
+        "type": "object",
+        "required": ["page", "limit", "total", "totalPages", "hasNextPage"],
+        "properties": {
+          "page": { "type": "integer", "minimum": 1 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
+          "total": { "type": "integer", "minimum": 0 },
+          "totalPages": { "type": "integer", "minimum": 0 },
+          "hasNextPage": { "type": "boolean" }
+        }
+      },
+      "CustomerBranchMenuCategoriesData": {
+        "type": "object",
+        "required": ["categories"],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CustomerMenuCategorySummary" }
+          }
+        }
+      },
+      "CustomerBranchMenuCategoriesSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/CustomerBranchMenuCategoriesData" }
+        }
+      },
       "CustomerBranchMenuData": {
         "type": "object",
-        "required": ["branch", "categories"],
+        "required": ["branch", "products", "pagination"],
         "properties": {
           "branch": {
             "type": "object",
@@ -3248,10 +3484,11 @@
               "nameAr": { "type": "string" }
             }
           },
-          "categories": {
+          "products": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/CustomerMenuCategory" }
-          }
+            "items": { "$ref": "#/components/schemas/CustomerMenuProduct" }
+          },
+          "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
         }
       },
       "CustomerBranchMenuSuccess": {
@@ -3279,6 +3516,25 @@
         "properties": {
           "success": { "type": "boolean", "example": true },
           "data": { "$ref": "#/components/schemas/CustomerBranchLatestProductsData" }
+        }
+      },
+      "CustomerBranchBestSellingProductsData": {
+        "type": "object",
+        "required": ["products"],
+        "properties": {
+          "products": {
+            "type": "array",
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/CustomerMenuProduct" }
+          }
+        }
+      },
+      "CustomerBranchBestSellingProductsSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/CustomerBranchBestSellingProductsData" }
         }
       },
       "OrderErrorResponse": {
@@ -3318,7 +3574,7 @@
           },
           "useCupReward": {
             "type": "boolean",
-            "description": "When true, apply one available free cup reward to the lowest-priced eligible cart product (backend authoritative)"
+            "description": "When true, apply the oldest available fixed-value SAR cup reward at a participating branch (backend authoritative; unused value does not carry forward)"
           }
         }
       },
@@ -3365,6 +3621,7 @@
           "loyaltyPointsRedeemed",
           "loyaltyDiscount",
           "cupRewardUsed",
+          "cupRewardValue",
           "cupRewardDiscount",
           "pickupAt",
           "branchTimezone",
@@ -3390,15 +3647,12 @@
           "cancelledAt": { "type": "string", "format": "date-time", "nullable": true },
           "currencyCode": { "type": "string", "example": "SAR" },
           "subtotal": { "type": "string", "description": "Merchandise subtotal before cup and loyalty discounts" },
-          "total": { "type": "string", "description": "Final payable amount after free-cup and loyalty discounts" },
+          "total": { "type": "string", "description": "Final payable amount after cup reward and loyalty discounts" },
           "loyaltyPointsRedeemed": { "type": "integer", "minimum": 0 },
           "loyaltyDiscount": { "type": "string", "description": "Loyalty discount amount (money string)" },
           "cupRewardUsed": { "type": "boolean" },
-          "cupRewardDiscount": { "type": "string", "description": "Free cup reward discount (money string)" },
-          "cupRewardProductId": { "type": "string", "format": "uuid", "nullable": true },
-          "cupRewardProductNameEn": { "type": "string", "nullable": true },
-          "cupRewardProductNameAr": { "type": "string", "nullable": true },
-          "cupRewardOrderItemId": { "type": "string", "format": "uuid", "nullable": true },
+          "cupRewardValue": { "type": "string", "description": "Earned cup reward value applied (money string snapshot)" },
+          "cupRewardDiscount": { "type": "string", "description": "Cup reward discount applied to subtotal (money string)" },
           "pickupAt": { "type": "string", "format": "date-time" },
           "branchTimezone": { "type": "string" },
           "branchCode": { "type": "string" },
@@ -3452,7 +3706,28 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["PREPARING", "READY", "COMPLETED"]
+            "enum": ["PREPARING", "READY"]
+          }
+        }
+      },
+      "AdminPickupLookupBody": {
+        "type": "object",
+        "properties": {
+          "pickupQrToken": { "type": "string", "maxLength": 64 },
+          "orderNumber": { "type": "string", "maxLength": 32 }
+        },
+        "oneOf": [
+          { "required": ["pickupQrToken"] },
+          { "required": ["orderNumber"] }
+        ]
+      },
+      "ConfirmOrderPickupBody": {
+        "type": "object",
+        "properties": {
+          "pickupQrToken": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Optional; when provided, must match the order pickup QR"
           }
         }
       },
@@ -3496,8 +3771,13 @@
           { "$ref": "#/components/schemas/OrderPublic" },
           {
             "type": "object",
-            "required": ["canCancelDirectly", "canRequestCancellation"],
+            "required": ["canCancelDirectly", "canRequestCancellation", "pickupQrToken"],
             "properties": {
+              "pickupQrToken": {
+                "type": "string",
+                "nullable": true,
+                "description": "Opaque pickup QR payload (DCQ1.*); stable until completed or cancelled"
+              },
               "cancellationRequest": {
                 "nullable": true,
                 "allOf": [{ "$ref": "#/components/schemas/OrderCancellationRequestPublic" }]
@@ -3570,12 +3850,10 @@
       },
       "CustomerOrderListData": {
         "type": "object",
-        "required": ["orders", "page", "limit", "total"],
+        "required": ["orders", "pagination"],
         "properties": {
           "orders": { "type": "array", "items": { "$ref": "#/components/schemas/OrderSummaryPublic" } },
-          "page": { "type": "integer" },
-          "limit": { "type": "integer" },
-          "total": { "type": "integer" }
+          "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
         }
       },
       "CustomerOrderListSuccess": {

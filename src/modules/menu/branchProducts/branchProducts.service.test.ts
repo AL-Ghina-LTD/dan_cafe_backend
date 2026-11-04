@@ -212,6 +212,7 @@ describe('getCustomerBranchMenu', () => {
         },
       },
       branchProduct: {
+        count: async () => 1,
         findMany: async () => [
           {
             isAvailable: true,
@@ -226,9 +227,10 @@ describe('getCustomerBranchMenu', () => {
       organizationPrisma: prisma,
       branchIdParam: BRANCH_ID,
     });
-    assert.equal(menu.categories.length, 1);
-    assert.equal(menu.categories[0]?.products[0]?.price, '18.00');
-    assert.equal(menu.categories[0]?.products[0]?.isInStock, true);
+    assert.equal(menu.products.length, 1);
+    assert.equal(menu.products[0]?.price, '18.00');
+    assert.equal(menu.products[0]?.isInStock, true);
+    assert.equal(menu.pagination.total, 1);
   });
 
   it('inactive branch returns not found', async () => {
@@ -252,9 +254,11 @@ describe('getCustomerBranchMenu', () => {
         findFirst: async () => ({ id: BRANCH_ID, code: 'B1', nameEn: 'B', nameAr: 'B' }),
       },
       branchProduct: {
+        count: async () => 0,
         findMany: async (args: { where: Record<string, unknown> }) => {
           assert.equal(args.where.branchId, BRANCH_ID);
-          assert.equal(args.where.isAvailable, true);
+          const productWhere = args.where.product as { isActive?: boolean };
+          assert.equal(productWhere.isActive, true);
           return [];
         },
       },
@@ -264,6 +268,7 @@ describe('getCustomerBranchMenu', () => {
       organizationPrisma: prisma,
       branchIdParam: BRANCH_ID,
     });
-    assert.deepEqual(menu.categories, []);
+    assert.deepEqual(menu.products, []);
+    assert.equal(menu.pagination.total, 0);
   });
 });

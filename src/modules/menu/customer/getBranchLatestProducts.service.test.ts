@@ -178,21 +178,15 @@ describe('getCustomerBranchLatestProducts', () => {
     assert.equal(result.products[0]?.id, 'active');
   });
 
-  it('reflects stock in isInStock', async () => {
-    const offerings = [
-      product('in-stock', new Date('2026-01-02'), { stockQuantity: 3 }),
-      product('oos', new Date('2026-01-03'), { stockQuantity: 0 }),
-    ];
+  it('isInStock mirrors branch isAvailable', async () => {
+    const offerings = [product('available', new Date('2026-01-02'), { isAvailable: true })];
     const prisma = buildMock(offerings);
     const result = await getCustomerBranchLatestProducts({
       organizationPrisma: prisma,
       branchIdParam: BRANCH_ID,
     });
-    const inStock = result.products.find((p) => p.id === 'in-stock');
-    const oos = result.products.find((p) => p.id === 'oos');
-    assert.equal(inStock?.isInStock, true);
-    assert.equal(oos?.isInStock, false);
-    assert.equal(oos?.isAvailable, true);
+    assert.equal(result.products[0]?.isAvailable, true);
+    assert.equal(result.products[0]?.isInStock, true);
   });
 
   it('404 for missing branch', async () => {

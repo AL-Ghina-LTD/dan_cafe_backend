@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { Order, OrderItem } from '@prisma/client-organization';
+import type { Order } from '@prisma/client-organization';
 import {
   CupRewardTransactionType,
   OrderStatus,
@@ -21,10 +21,8 @@ export type ProcessOrderCupStampEarnResult = {
 
 type OrderForCupEarn = Pick<
   Order,
-  'id' | 'customerUserId' | 'status' | 'cupProcessedAt' | 'cupRewardUsed'
-> & {
-  items: Pick<OrderItem, 'isCupRewardEligibleSnapshot'>[];
-};
+  'id' | 'customerUserId' | 'branchId' | 'status' | 'cupProcessedAt' | 'cupRewardUsed'
+>;
 
 export async function processOrderCupStampEarn(
   tx: Prisma.TransactionClient,
@@ -71,8 +69,15 @@ export async function processOrderCupStampEarn(
     return { stampEarned: false, cupProcessed: true };
   }
 
-  const hasEligibleProduct = order.items.some((item) => item.isCupRewardEligibleSnapshot);
-  if (!hasEligibleProduct) {
+  if (order.cupRewardUsed) {
+    return { stampEarned: false, cupProcessed: true };
+  }
+
+  const branch = await tx.branch.findUnique({
+    where: { id: order.branchId },
+    select: { cupRewardsEnabled: true },
+  });
+  if (!branch?.cupRewardsEnabled) {
     return { stampEarned: false, cupProcessed: true };
   }
 

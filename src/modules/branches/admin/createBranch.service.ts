@@ -37,6 +37,7 @@ export async function createBranch(input: CreateBranchInput): Promise<BranchPubl
           timezone: input.payload.timezone,
           status: input.payload.status,
           isPickupEnabled: input.payload.isPickupEnabled,
+          cupRewardsEnabled: input.payload.cupRewardsEnabled ?? false,
           sortOrder: input.payload.sortOrder,
           openingHours: {
             create: input.payload.openingHours.map((hour) => ({

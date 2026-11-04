@@ -163,6 +163,66 @@
         }
       }
     },
+    "/api/admin/branches/{branchId}/pickup/lookup": {
+      "post": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "postAdminBranchPickupLookup",
+        "summary": "Lookup order for pickup verification by QR token or order number (branch-scoped)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPickupLookupBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matching order for staff review (does not complete pickup)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailSuccess"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order or QR not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/branches/{branchId}/products": {
       "get": {
         "tags": [
@@ -1094,6 +1154,66 @@
         }
       }
     },
+    "/api/admin/orders/{orderId}/confirm-pickup": {
+      "post": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "postAdminOrderConfirmPickup",
+        "summary": "Confirm order pickup (READY→COMPLETED; branch-scoped staff)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmOrderPickupBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order completed after pickup confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDetailSuccess"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not ready, already completed, or invalid pickup state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/orders/{orderId}/decline": {
       "post": {
         "tags": [
@@ -1149,7 +1269,7 @@
           "AdminOrders"
         ],
         "operationId": "patchAdminOrderFulfillmentStatus",
-        "summary": "Advance order fulfillment (CONFIRMED→PREPARING→READY→COMPLETED; forward-only)",
+        "summary": "Advance order fulfillment (CONFIRMED→PREPARING→READY; use confirm-pickup to complete)",
         "security": [
           {
             "bearerAuth": []
@@ -2634,6 +2754,7 @@
           "timezone",
           "status",
           "isPickupEnabled",
+          "cupRewardsEnabled",
           "sortOrder",
           "openingHours"
         ],
@@ -2697,6 +2818,10 @@
           },
           "isPickupEnabled": {
             "type": "boolean"
+          },
+          "cupRewardsEnabled": {
+            "type": "boolean",
+            "description": "When true, every completed customer order at this branch earns one cup reward stamp"
           },
           "sortOrder": {
             "type": "integer"
@@ -2870,6 +2995,10 @@
             "type": "boolean",
             "default": true
           },
+          "cupRewardsEnabled": {
+            "type": "boolean",
+            "default": false
+          },
           "sortOrder": {
             "type": "integer",
             "default": 0
@@ -2937,6 +3066,9 @@
             "type": "string"
           },
           "isPickupEnabled": {
+            "type": "boolean"
+          },
+          "cupRewardsEnabled": {
             "type": "boolean"
           },
           "sortOrder": {
@@ -3199,7 +3331,6 @@
           "nameAr",
           "price",
           "isActive",
-          "isCupRewardEligible",
           "sortOrder",
           "category"
         ],
@@ -3236,10 +3367,6 @@
           },
           "isActive": {
             "type": "boolean"
-          },
-          "isCupRewardEligible": {
-            "type": "boolean",
-            "description": "Whether this product counts toward cup stamp earning and free-cup redemption"
           },
           "sortOrder": {
             "type": "integer"
@@ -3295,10 +3422,6 @@
           "isActive": {
             "type": "boolean",
             "default": true
-          },
-          "isCupRewardEligible": {
-            "type": "boolean",
-            "default": false
           }
         }
       },
@@ -3337,9 +3460,6 @@
             "type": "integer"
           },
           "isActive": {
-            "type": "boolean"
-          },
-          "isCupRewardEligible": {
             "type": "boolean"
           }
         }
@@ -3561,7 +3681,8 @@
           "cupRewardsEnabled",
           "cupCompletedProgress",
           "cupRequiredPaidCups",
-          "cupAvailableFreeCups"
+          "cupAvailableFreeCups",
+          "cupNextRewardValue"
         ],
         "properties": {
           "displayName": {
@@ -3601,7 +3722,12 @@
           },
           "cupAvailableFreeCups": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Count of available earned cup rewards"
+          },
+          "cupNextRewardValue": {
+            "type": "string",
+            "description": "FIFO next available reward value (money string)"
           }
         }
       },
@@ -4222,6 +4348,38 @@
           }
         }
       },
+      "CustomerMenuPagination": {
+        "type": "object",
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages",
+          "hasNextPage"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hasNextPage": {
+            "type": "boolean"
+          }
+        }
+      },
       "OrderErrorResponse": {
         "type": "object",
         "required": [
@@ -4342,6 +4500,7 @@
           "loyaltyPointsRedeemed",
           "loyaltyDiscount",
           "cupRewardUsed",
+          "cupRewardValue",
           "cupRewardDiscount",
           "pickupAt",
           "branchTimezone",
@@ -4410,7 +4569,7 @@
           },
           "total": {
             "type": "string",
-            "description": "Final payable amount after free-cup and loyalty discounts"
+            "description": "Final payable amount after cup reward and loyalty discounts"
           },
           "loyaltyPointsRedeemed": {
             "type": "integer",
@@ -4423,27 +4582,13 @@
           "cupRewardUsed": {
             "type": "boolean"
           },
+          "cupRewardValue": {
+            "type": "string",
+            "description": "Earned cup reward value applied (money string snapshot)"
+          },
           "cupRewardDiscount": {
             "type": "string",
-            "description": "Free cup reward discount (money string)"
-          },
-          "cupRewardProductId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "cupRewardProductNameEn": {
-            "type": "string",
-            "nullable": true
-          },
-          "cupRewardProductNameAr": {
-            "type": "string",
-            "nullable": true
-          },
-          "cupRewardOrderItemId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "description": "Cup reward discount applied to subtotal (money string)"
           },
           "pickupAt": {
             "type": "string",
@@ -4544,9 +4689,43 @@
             "type": "string",
             "enum": [
               "PREPARING",
-              "READY",
-              "COMPLETED"
+              "READY"
             ]
+          }
+        }
+      },
+      "AdminPickupLookupBody": {
+        "type": "object",
+        "properties": {
+          "pickupQrToken": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "orderNumber": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "pickupQrToken"
+            ]
+          },
+          {
+            "required": [
+              "orderNumber"
+            ]
+          }
+        ]
+      },
+      "ConfirmOrderPickupBody": {
+        "type": "object",
+        "properties": {
+          "pickupQrToken": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Optional; when provided, must match the order pickup QR"
           }
         }
       },
@@ -4692,9 +4871,7 @@
         "type": "object",
         "required": [
           "orders",
-          "page",
-          "limit",
-          "total"
+          "pagination"
         ],
         "properties": {
           "orders": {
@@ -4703,14 +4880,8 @@
               "$ref": "#/components/schemas/OrderSummaryPublic"
             }
           },
-          "page": {
-            "type": "integer"
-          },
-          "limit": {
-            "type": "integer"
-          },
-          "total": {
-            "type": "integer"
+          "pagination": {
+            "$ref": "#/components/schemas/CustomerMenuPagination"
           }
         }
       },

@@ -1,15 +1,11 @@
-import { randomUUID } from 'node:crypto';
-
-import {
-  CupRewardTransactionType,
-  type Order,
-  type Prisma,
-} from '@prisma/client-organization';
+import type { Order, Prisma } from '@prisma/client-organization';
+import { CupRewardTransactionType } from '@prisma/client-organization';
 
 import {
   ensureCustomerCupRewardAccount,
   lockCustomerCupRewardAccount,
 } from './cupRewardAccount.service';
+import { restoreCupRewardGrant } from './cupRewardGrant.service';
 
 type OrderCupRestoreRow = Pick<
   Order,
@@ -17,6 +13,8 @@ type OrderCupRestoreRow = Pick<
   | 'customerUserId'
   | 'cupRewardUsed'
   | 'cupRewardRestoredAt'
+  | 'cupRewardGrantId'
+  | 'cupRewardValueMinor'
   | 'cupRewardConfigSnapshotJson'
 >;
 
@@ -29,6 +27,9 @@ export async function restoreCupRewardOnce(
     return false;
   }
   if (order.cupRewardRestoredAt) {
+    return false;
+  }
+  if (!order.cupRewardGrantId) {
     return false;
   }
 
@@ -65,19 +66,15 @@ export async function restoreCupRewardOnce(
     data: { availableFreeCups: availableAfter },
   });
 
-  await tx.cupRewardTransaction.create({
-    data: {
-      id: randomUUID(),
-      customerUserId: order.customerUserId,
-      type: CupRewardTransactionType.REWARD_RESTORED,
-      progressDelta: 0,
-      progressAfter: locked.currentProgress,
-      availableFreeCupsDelta: 1,
-      availableFreeCupsAfter: availableAfter,
-      sourceOrderId: order.id,
-      configSnapshotJson: order.cupRewardConfigSnapshotJson ?? undefined,
-    },
+  const restored = await restoreCupRewardGrant(tx, {
+    grantId: order.cupRewardGrantId,
+    orderId: order.id,
+    customerUserId: order.customerUserId,
+    rewardValueMinor: order.cupRewardValueMinor,
+    configSnapshotJson: order.cupRewardConfigSnapshotJson,
+    accountProgress: locked.currentProgress,
+    availableAfter,
   });
 
-  return true;
+  return restored;
 }

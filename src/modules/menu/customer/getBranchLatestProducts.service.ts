@@ -3,6 +3,7 @@ import { BranchStatus } from '@prisma/client-organization';
 
 import { BranchError } from '../../branches/errors';
 import { parseBranchIdParam } from '../../branches/parseBranchId';
+import { buildCustomerBranchAvailableOfferingWhere } from './branchMenuQuery';
 import {
   toCustomerMenuProduct,
   type CustomerMenuProduct,
@@ -29,16 +30,8 @@ export async function getCustomerBranchLatestProducts(input: {
   }
 
   const offerings = await input.organizationPrisma.branchProduct.findMany({
-    where: {
-      branchId,
-      isAvailable: true,
-      product: {
-        isActive: true,
-        category: { isActive: true },
-      },
-    },
+    where: buildCustomerBranchAvailableOfferingWhere(branchId),
     include: {
-      stock: { select: { quantity: true } },
       product: {
         include: {
           category: {
@@ -62,7 +55,6 @@ export async function getCustomerBranchLatestProducts(input: {
     toCustomerMenuProduct({
       ...row.product,
       isAvailable: row.isAvailable,
-      stockQuantity: row.stock?.quantity ?? 0,
     }),
   );
 

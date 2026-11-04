@@ -1,6 +1,7 @@
 export const BUSINESS_CONFIG_KEYS = {
   CUPS_ENABLED: 'cups.enabled',
   CUPS_FREE_CUP_NUMBER: 'cups.free_cup_number',
+  CUPS_REWARD_VALUE_MINOR: 'cups.reward_value_minor',
   LOYALTY_ENABLED: 'loyalty.enabled',
   LOYALTY_SPEND_AMOUNT_MINOR: 'loyalty.spend_amount_minor',
   LOYALTY_POINTS_PER_SPEND_BLOCK: 'loyalty.points_per_spend_block',
@@ -47,7 +48,7 @@ export const BUSINESS_CONFIG_REGISTRY: Record<BusinessConfigKey, BusinessSetting
     categoryLabel: 'Cup Reward Program',
     label: 'Enable cup rewards',
     description:
-      'When enabled, eligible completed orders earn one cup stamp; customers receive a free eligible cup after the configured number of qualifying purchases.',
+      'When enabled, completed orders at participating branches earn purchase progress toward a fixed-value SAR reward.',
     type: 'boolean',
     defaultValue: false,
     editable: true,
@@ -57,14 +58,27 @@ export const BUSINESS_CONFIG_REGISTRY: Record<BusinessConfigKey, BusinessSetting
     key: BUSINESS_CONFIG_KEYS.CUPS_FREE_CUP_NUMBER,
     categoryKey: 'cups',
     categoryLabel: 'Cup Reward Program',
-    label: 'Free cup number (Nth cup free)',
+    label: 'Reward on every Nth purchase',
     description:
-      'Which qualifying cup is free. Example: 7 means complete 6 eligible purchases, then the 7th eligible cup is free.',
+      'Purchase number that earns a reward. Example: 7 means complete 6 qualifying purchases, then earn a reward on the 7th cycle.',
     type: 'integer',
     defaultValue: 7,
     minimum: 2,
     editable: true,
     erpVisible: true,
+  },
+  [BUSINESS_CONFIG_KEYS.CUPS_REWARD_VALUE_MINOR]: {
+    key: BUSINESS_CONFIG_KEYS.CUPS_REWARD_VALUE_MINOR,
+    categoryKey: 'cups',
+    categoryLabel: 'Cup Reward Program',
+    label: 'Reward value (SAR)',
+    description: 'Fixed monetary value of each earned cup reward (stored in halalas/minor units).',
+    type: 'integer',
+    defaultValue: 1500,
+    minimum: 1,
+    editable: true,
+    erpVisible: true,
+    displayFormat: 'money_minor_sar',
   },
   [BUSINESS_CONFIG_KEYS.LOYALTY_ENABLED]: {
     key: BUSINESS_CONFIG_KEYS.LOYALTY_ENABLED,
@@ -155,6 +169,7 @@ export function getBusinessSettingDefinition(key: BusinessConfigKey): BusinessSe
 export type BusinessConfigValueMap = {
   [BUSINESS_CONFIG_KEYS.CUPS_ENABLED]: boolean;
   [BUSINESS_CONFIG_KEYS.CUPS_FREE_CUP_NUMBER]: number;
+  [BUSINESS_CONFIG_KEYS.CUPS_REWARD_VALUE_MINOR]: number;
   [BUSINESS_CONFIG_KEYS.LOYALTY_ENABLED]: boolean;
   [BUSINESS_CONFIG_KEYS.LOYALTY_SPEND_AMOUNT_MINOR]: number;
   [BUSINESS_CONFIG_KEYS.LOYALTY_POINTS_PER_SPEND_BLOCK]: number;

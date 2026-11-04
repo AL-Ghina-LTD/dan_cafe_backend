@@ -178,7 +178,6 @@ function acceptedOrder(status: OrderStatus, overrides: Partial<MockOrder> = {}):
         unitPriceAmountMinor: 1000,
         quantity: 1,
         lineTotalAmountMinor: 1000,
-        isCupRewardEligibleSnapshot: false,
         sortOrder: 0,
         createdAt: now,
       },
@@ -213,21 +212,19 @@ describe('Order fulfillment (F1)', () => {
     assert.equal(result.order.status, 'READY');
   });
 
-  it('READY ? COMPLETED succeeds', async () => {
-    const prisma = buildFulfillmentMock(
-      acceptedOrder(OrderStatus.READY, { totalAmountMinor: 2700 }),
+  it('READY → COMPLETED via PATCH is rejected (use confirm pickup)', async () => {
+    const prisma = buildFulfillmentMock(acceptedOrder(OrderStatus.READY));
+    await assert.rejects(
+      () =>
+        updateAdminOrderFulfillmentStatus({
+          organizationPrisma: prisma,
+          staff: staffManager([BRANCH_ID]),
+          orderIdParam: ORDER_ID,
+          targetStatusRaw: 'COMPLETED',
+        }),
+      (e: unknown) =>
+        e instanceof OrderError && e.code === 'ORDER_PICKUP_CONFIRMATION_REQUIRED',
     );
-    const result = await updateAdminOrderFulfillmentStatus({
-      organizationPrisma: prisma,
-      staff: staffManager([BRANCH_ID]),
-      orderIdParam: ORDER_ID,
-      targetStatusRaw: 'COMPLETED',
-    });
-    assert.equal(result.order.status, 'COMPLETED');
-    assert.equal(result.order.loyaltyPointsEarned, 5);
-    assert.ok(prisma.getOrder().loyaltyProcessedAt);
-    assert.equal(prisma.getLoyaltyState().transactions.length, 1);
-    assert.equal(prisma.getLoyaltyState().wallets[0]?.pointsBalance, 5);
   });
 
   it('CONFIRMED ? READY rejected', async () => {
@@ -245,7 +242,7 @@ describe('Order fulfillment (F1)', () => {
     );
   });
 
-  it('CONFIRMED ? COMPLETED rejected', async () => {
+  it('CONFIRMED → COMPLETED via PATCH is rejected', async () => {
     const prisma = buildFulfillmentMock(acceptedOrder(OrderStatus.CONFIRMED));
     await assert.rejects(
       () =>
@@ -256,11 +253,11 @@ describe('Order fulfillment (F1)', () => {
           targetStatusRaw: 'COMPLETED',
         }),
       (e: unknown) =>
-        e instanceof OrderError && e.code === 'ORDER_INVALID_FULFILLMENT_TRANSITION',
+        e instanceof OrderError && e.code === 'ORDER_PICKUP_CONFIRMATION_REQUIRED',
     );
   });
 
-  it('PREPARING ? COMPLETED rejected', async () => {
+  it('PREPARING → COMPLETED via PATCH is rejected', async () => {
     const prisma = buildFulfillmentMock(acceptedOrder(OrderStatus.PREPARING));
     await assert.rejects(
       () =>
@@ -271,11 +268,11 @@ describe('Order fulfillment (F1)', () => {
           targetStatusRaw: 'COMPLETED',
         }),
       (e: unknown) =>
-        e instanceof OrderError && e.code === 'ORDER_INVALID_FULFILLMENT_TRANSITION',
+        e instanceof OrderError && e.code === 'ORDER_PICKUP_CONFIRMATION_REQUIRED',
     );
   });
 
-  it('COMPLETED cannot transition', async () => {
+  it('COMPLETED cannot transition via PATCH', async () => {
     const prisma = buildFulfillmentMock(acceptedOrder(OrderStatus.COMPLETED));
     await assert.rejects(
       () =>
@@ -285,7 +282,7 @@ describe('Order fulfillment (F1)', () => {
           orderIdParam: ORDER_ID,
           targetStatusRaw: 'COMPLETED',
         }),
-      (e: unknown) => e instanceof OrderError && e.code === 'ORDER_ALREADY_COMPLETED',
+      (e: unknown) => e instanceof OrderError && e.code === 'ORDER_PICKUP_CONFIRMATION_REQUIRED',
     );
   });
 

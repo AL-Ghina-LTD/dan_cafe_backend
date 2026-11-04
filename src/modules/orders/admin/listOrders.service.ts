@@ -7,7 +7,12 @@ import type {
 import type { StaffAuthorizationContext } from '../../../middleware/authorization/loadStaffAuthorization';
 import { assertStaffCanAccessOrderBranch, branchScopeWhere } from './orderAccess';
 import { toOrderSummaryPublic, type OrderSummaryPublic } from '../orderDto';
-import { normalizeListLimit, normalizeListPage } from '../listPagination';
+import {
+  buildListPagination,
+  normalizeListLimit,
+  normalizeListPage,
+  type ListPaginationMeta,
+} from '../listPagination';
 
 export type ListAdminOrdersInput = {
   organizationPrisma: OrganizationPrismaClient;
@@ -22,9 +27,7 @@ export type ListAdminOrdersInput = {
 
 export type ListAdminOrdersResult = {
   orders: OrderSummaryPublic[];
-  page: number;
-  limit: number;
-  total: number;
+  pagination: ListPaginationMeta;
 };
 
 export async function listAdminOrders(input: ListAdminOrdersInput): Promise<ListAdminOrdersResult> {
@@ -51,7 +54,7 @@ export async function listAdminOrders(input: ListAdminOrdersInput): Promise<List
     input.organizationPrisma.order.count({ where }),
     input.organizationPrisma.order.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
       take: limit,
       include: { items: true },
@@ -60,8 +63,6 @@ export async function listAdminOrders(input: ListAdminOrdersInput): Promise<List
 
   return {
     orders: rows.map(toOrderSummaryPublic),
-    page,
-    limit,
-    total,
+    pagination: buildListPagination(page, limit, total),
   };
 }

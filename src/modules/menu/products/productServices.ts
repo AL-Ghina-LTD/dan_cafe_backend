@@ -126,7 +126,6 @@ export async function createProduct(input: {
         price: input.payload.price,
         sortOrder: input.payload.sortOrder,
         isActive: input.payload.isActive,
-        isCupRewardEligible: input.payload.isCupRewardEligible,
       },
       include: categoryInclude,
     });

@@ -1,11 +1,15 @@
 import type { Request, Response } from 'express';
 
+import { getCustomerBranchBestSellingProducts } from '../../../modules/menu/customer/getBranchBestSellingProducts.service';
 import { getCustomerBranchLatestProducts } from '../../../modules/menu/customer/getBranchLatestProducts.service';
 import { getCustomerBranchMenu } from '../../../modules/menu/customer/getBranchMenu.service';
+import { getCustomerBranchMenuCategories } from '../../../modules/menu/customer/getBranchMenuCategories.service';
 import { sendControllerError } from '../../../middleware/error/controllerError';
 import { getActiveBranchById } from '../../../modules/branches/getBranch.service';
 import { listActiveBranches } from '../../../modules/branches/listBranches.service';
 import type { ListCustomerBranchesQuery } from '../../../schema/branches/branches.schema';
+import type { CustomerBranchBestSellingQuery } from '../../../schema/menu/customerBranchProducts.schema';
+import type { CustomerBranchMenuQuery } from '../../../schema/menu/customerBranchMenu.schema';
 
 function requireTenant(req: Request, res: Response): boolean {
   if (!req.tenant) {
@@ -44,6 +48,29 @@ export async function getBranches(req: Request, res: Response): Promise<void> {
   }
 }
 
+export async function getBranchBestSellingProducts(req: Request, res: Response): Promise<void> {
+  if (!requireTenant(req, res)) {
+    return;
+  }
+
+  try {
+    const branchIdParam = req.params.branchId;
+    const branchId = Array.isArray(branchIdParam) ? branchIdParam[0] ?? '' : branchIdParam;
+    const query = req.query as CustomerBranchBestSellingQuery;
+    const result = await getCustomerBranchBestSellingProducts({
+      organizationPrisma: req.tenant!.organizationPrisma,
+      branchIdParam: branchId,
+      limit: query.limit,
+    });
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    sendControllerError(error, res, 'getBranchBestSellingProducts');
+  }
+}
+
 export async function getBranchLatestProducts(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) {
     return;
@@ -65,6 +92,27 @@ export async function getBranchLatestProducts(req: Request, res: Response): Prom
   }
 }
 
+export async function getBranchMenuCategories(req: Request, res: Response): Promise<void> {
+  if (!requireTenant(req, res)) {
+    return;
+  }
+
+  try {
+    const branchIdParam = req.params.branchId;
+    const branchId = Array.isArray(branchIdParam) ? branchIdParam[0] ?? '' : branchIdParam;
+    const result = await getCustomerBranchMenuCategories({
+      organizationPrisma: req.tenant!.organizationPrisma,
+      branchIdParam: branchId,
+    });
+    res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    sendControllerError(error, res, 'getBranchMenuCategories');
+  }
+}
+
 export async function getBranchMenu(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) {
     return;
@@ -73,9 +121,14 @@ export async function getBranchMenu(req: Request, res: Response): Promise<void> 
   try {
     const branchIdParam = req.params.branchId;
     const branchId = Array.isArray(branchIdParam) ? branchIdParam[0] ?? '' : branchIdParam;
+    const query = req.query as CustomerBranchMenuQuery;
     const menu = await getCustomerBranchMenu({
       organizationPrisma: req.tenant!.organizationPrisma,
       branchIdParam: branchId,
+      page: query.page,
+      limit: query.limit,
+      search: query.search,
+      categoryId: query.categoryId,
     });
     res.status(200).json({
       success: true,

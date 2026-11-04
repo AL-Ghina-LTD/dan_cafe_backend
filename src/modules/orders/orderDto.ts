@@ -16,6 +16,7 @@ import {
   canStartPreparing,
 } from './lifecycle/orderLifecycleRules';
 import { minorUnitsToMoneyString } from './money';
+import { resolveCustomerPickupQrToken } from './pickup/ensureOrderPickupQr.service';
 
 export type OrderItemPublic = {
   id: string;
@@ -70,11 +71,8 @@ export type OrderPublic = {
   loyaltyPointsRedeemed: number;
   loyaltyDiscount: string;
   cupRewardUsed: boolean;
+  cupRewardValue: string;
   cupRewardDiscount: string;
-  cupRewardProductId: string | null;
-  cupRewardProductNameEn: string | null;
-  cupRewardProductNameAr: string | null;
-  cupRewardOrderItemId: string | null;
   pickupAt: string;
   branchTimezone: string;
   branchCode: string;
@@ -89,6 +87,8 @@ export type OrderPublic = {
 };
 
 export type OrderCustomerPublic = OrderPublic & {
+  /** Opaque pickup QR payload (DCQ1.*); null when unavailable or consumed */
+  pickupQrToken: string | null;
   cancellationRequest: OrderCancellationRequestPublic | null;
   canCancelDirectly: boolean;
   canRequestCancellation: boolean;
@@ -193,11 +193,8 @@ export function toOrderPublic(order: OrderDetailRow): OrderPublic {
     loyaltyPointsRedeemed: order.loyaltyPointsRedeemed ?? 0,
     loyaltyDiscount: minorUnitsToMoneyString(order.loyaltyDiscountMinor ?? 0),
     cupRewardUsed: order.cupRewardUsed ?? false,
+    cupRewardValue: minorUnitsToMoneyString(order.cupRewardValueMinor ?? 0),
     cupRewardDiscount: minorUnitsToMoneyString(order.cupRewardDiscountMinor ?? 0),
-    cupRewardProductId: order.cupRewardProductId ?? null,
-    cupRewardProductNameEn: order.cupRewardProductNameEn ?? null,
-    cupRewardProductNameAr: order.cupRewardProductNameAr ?? null,
-    cupRewardOrderItemId: order.cupRewardOrderItemId ?? null,
     pickupAt: order.pickupAt.toISOString(),
     branchTimezone: order.branchTimezone,
     branchCode: order.branchCode,
@@ -217,6 +214,7 @@ export function toCustomerOrderPublic(order: OrderDetailRow, now: Date): OrderCu
   const cancellationRequest = toCancellationRequestPublic(order.cancellationRequest);
   return {
     ...base,
+    pickupQrToken: resolveCustomerPickupQrToken(order),
     cancellationRequest,
     canCancelDirectly: canCustomerDirectCancel(order, now, order.cancellationRequest),
     canRequestCancellation: canCustomerRequestCancellation(order, now, order.cancellationRequest),

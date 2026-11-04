@@ -25,6 +25,7 @@ export interface BranchPublic {
   timezone: string;
   status: Branch['status'];
   isPickupEnabled: boolean;
+  cupRewardsEnabled: boolean;
   sortOrder: number;
   openingHours: BranchOpeningHourPublic[];
 }
@@ -82,6 +83,7 @@ export function toBranchPublic(
     timezone: branch.timezone,
     status: branch.status,
     isPickupEnabled: branch.isPickupEnabled,
+    cupRewardsEnabled: branch.cupRewardsEnabled ?? false,
     sortOrder: branch.sortOrder,
     openingHours: hours.map(toOpeningHourPublic),
   };

@@ -3,6 +3,8 @@ import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-or
 import { assertCustomerSessionUser } from '../../auth/session/assertCustomerSessionUser';
 import { OrderError } from '../errors';
 import { loadOrderDetailWithDeadlineEnforcement } from '../lifecycle/loadOrderWithDeadlineEnforcement';
+import { lockOrderForUpdateById } from '../lifecycle/lockOrderForUpdate';
+import { ensureOrderPickupQrInTransaction } from '../pickup/ensureOrderPickupQr.service';
 import { toCustomerOrderPublic, type OrderCustomerPublic } from '../orderDto';
 import { parseOrderIdParam } from '../parseOrderId';
 
@@ -17,6 +19,14 @@ export async function getCustomerOrder(input: {
 
   await input.organizationPrisma.$transaction(async (tx) => {
     await assertCustomerSessionUser(tx, input.customerUserId, now);
+  });
+
+  await input.organizationPrisma.$transaction(async (tx) => {
+    const locked = await lockOrderForUpdateById(tx, orderId);
+    if (locked.customerUserId !== input.customerUserId) {
+      throw new OrderError('ORDER_NOT_FOUND', 404, 'Order not found');
+    }
+    await ensureOrderPickupQrInTransaction(tx, locked);
   });
 
   const order = await loadOrderDetailWithDeadlineEnforcement({

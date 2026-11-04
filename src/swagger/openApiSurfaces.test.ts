@@ -43,6 +43,7 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(paths.includes('/api/auth/customer/otp/request'));
     assert.ok(paths.includes('/api/branches/{branchId}/menu'));
     assert.ok(paths.includes('/api/branches/{branchId}/products/latest'));
+    assert.ok(paths.includes('/api/branches/{branchId}/products/best-selling'));
     assert.ok(paths.includes('/api/orders'));
     assert.ok(paths.includes('/api/membership'));
     assert.ok(paths.includes('/api/loyalty'));

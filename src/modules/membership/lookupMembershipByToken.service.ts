@@ -17,6 +17,7 @@ export type StaffMembershipLookupPublic = {
   cupCompletedProgress: number;
   cupRequiredPaidCups: number;
   cupAvailableFreeCups: number;
+  cupNextRewardValue: string;
 };
 
 function resolveDisplayName(fullName: string | null | undefined): string {
@@ -84,6 +85,7 @@ export async function lookupMembershipByToken(input: {
     cupRewardsEnabled: cupSummary.enabled,
     cupCompletedProgress: cupSummary.completedProgress,
     cupRequiredPaidCups: cupSummary.requiredPaidCups,
-    cupAvailableFreeCups: cupSummary.availableFreeCups,
+    cupAvailableFreeCups: cupSummary.availableRewards,
+    cupNextRewardValue: cupSummary.nextRewardValue,
   };
 }

@@ -1,5 +1,6 @@
 import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
 
+import { minorUnitsToMoneyString } from '../orders/money';
 import {
   ensureCustomerCupRewardAccount,
   lockCustomerCupRewardAccount,
@@ -8,15 +9,27 @@ import {
   loadCupRewardConfig,
   requiredPaidCupsForFree,
 } from './cupRewardConfig';
+import {
+  countAvailableCupRewardGrants,
+  peekOldestAvailableCupRewardGrant,
+} from './cupRewardGrant.service';
 import { reconcileCupProgressRewards } from './reconcileCupProgressRewards';
+
+export type CustomerCupRewardAvailableRewardPublic = {
+  value: string;
+};
 
 export type CustomerCupRewardSummaryPublic = {
   enabled: boolean;
   freeCupNumber: number;
+  requiredPurchases: number;
   completedProgress: number;
   requiredPaidCups: number;
   remainingUntilReward: number;
+  availableRewards: number;
   availableFreeCups: number;
+  nextRewardValue: string;
+  availableReward: CustomerCupRewardAvailableRewardPublic | null;
 };
 
 export async function getCustomerCupRewardSummary(input: {
@@ -31,10 +44,14 @@ export async function getCustomerCupRewardSummary(input: {
       return {
         enabled: false,
         freeCupNumber: config.freeCupNumber,
+        requiredPurchases: requiredPaidCups,
         completedProgress: 0,
         requiredPaidCups,
         remainingUntilReward: requiredPaidCups,
+        availableRewards: 0,
         availableFreeCups: 0,
+        nextRewardValue: minorUnitsToMoneyString(config.rewardValueMinor),
+        availableReward: null,
       };
     }
 
@@ -45,18 +62,37 @@ export async function getCustomerCupRewardSummary(input: {
       config,
     });
 
+    const availableRewards = await countAvailableCupRewardGrants(
+      tx,
+      input.customerUserId,
+    );
+    const oldestGrant = await peekOldestAvailableCupRewardGrant(
+      tx,
+      input.customerUserId,
+    );
+
     const remainingUntilReward =
       requiredPaidCups > 0
         ? Math.max(0, requiredPaidCups - account.currentProgress)
         : 0;
 
+    const fifoValueMinor =
+      oldestGrant?.rewardValueMinor ?? config.rewardValueMinor;
+
     return {
       enabled: true,
       freeCupNumber: config.freeCupNumber,
+      requiredPurchases: requiredPaidCups,
       completedProgress: account.currentProgress,
       requiredPaidCups,
       remainingUntilReward,
-      availableFreeCups: account.availableFreeCups,
+      availableRewards,
+      availableFreeCups: availableRewards,
+      nextRewardValue: minorUnitsToMoneyString(fifoValueMinor),
+      availableReward:
+        availableRewards > 0
+          ? { value: minorUnitsToMoneyString(fifoValueMinor) }
+          : null,
     };
   });
 }
@@ -66,13 +102,18 @@ export async function getStaffCupRewardSummary(input: {
   customerUserId: string;
 }): Promise<Pick<
   CustomerCupRewardSummaryPublic,
-  'enabled' | 'completedProgress' | 'requiredPaidCups' | 'availableFreeCups'
+  | 'enabled'
+  | 'completedProgress'
+  | 'requiredPaidCups'
+  | 'availableRewards'
+  | 'nextRewardValue'
 >> {
   const full = await getCustomerCupRewardSummary(input);
   return {
     enabled: full.enabled,
     completedProgress: full.completedProgress,
     requiredPaidCups: full.requiredPaidCups,
-    availableFreeCups: full.availableFreeCups,
+    availableRewards: full.availableRewards,
+    nextRewardValue: full.nextRewardValue,
   };
 }

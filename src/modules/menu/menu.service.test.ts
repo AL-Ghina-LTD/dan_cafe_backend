@@ -255,7 +255,6 @@ describe('products admin', () => {
           imageUrl: null,
           price: { toFixed: () => '18.00' },
           isActive: true,
-          isCupRewardEligible: false,
           sortOrder: 0,
           category: categoryRow,
         }),
@@ -276,7 +275,6 @@ describe('products admin', () => {
         price: '18.00',
         sortOrder: 0,
         isActive: true,
-        isCupRewardEligible: false,
       },
     });
     assert.equal(product.price, '18.00');
@@ -304,7 +302,6 @@ describe('products admin', () => {
             price: '18.00',
             sortOrder: 0,
             isActive: true,
-            isCupRewardEligible: false,
           },
         }),
       (e: unknown) => e instanceof MenuError && e.code === 'PRODUCT_CATEGORY_NOT_FOUND',
@@ -332,7 +329,6 @@ describe('products admin', () => {
             price: '18.00',
             sortOrder: 0,
             isActive: true,
-            isCupRewardEligible: false,
           },
         }),
       (e: unknown) => e instanceof MenuError && e.code === 'PRODUCT_INVALID_DATA',

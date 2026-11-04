@@ -14,6 +14,7 @@ import {
   getAdminBranchStock,
   putAdminBranchProductStock,
 } from '../../controller/admin/stock/adminBranchStock.controller';
+import { postAdminBranchPickupLookup } from '../../controller/admin/orders/adminOrderPickup.controller';
 import { orgAccessJwtMiddleware } from '../../middleware/auth/orgAccessJwt.middleware';
 import {
   requireOrganizationAdminMiddleware,
@@ -31,6 +32,10 @@ import {
   branchStockProductParamsSchema,
   setBranchProductStockBodySchema,
 } from '../../schema/stock/stock.schema';
+import {
+  adminBranchIdParamSchema,
+  adminPickupLookupBodySchema,
+} from '../../schema/orders/orders.schema';
 
 const router = Router();
 
@@ -45,6 +50,17 @@ router.post(
   requireOrganizationAdminMiddleware,
   validateRequest('branch', { body: createBranchBodySchema }),
   postAdminBranch,
+);
+
+router.post(
+  '/:branchId/pickup/lookup',
+  orgAccessJwtMiddleware,
+  requireStaffStockReader,
+  validateRequest('orders', {
+    params: adminBranchIdParamSchema,
+    body: adminPickupLookupBodySchema,
+  }),
+  postAdminBranchPickupLookup,
 );
 
 router.get(

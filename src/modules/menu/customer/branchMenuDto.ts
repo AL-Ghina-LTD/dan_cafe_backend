@@ -16,11 +16,10 @@ export type CustomerMenuProduct = {
   descriptionAr: string | null;
   imageUrl: string | null;
   price: string;
-  /** Branch manual offering flag (independent of numeric stock). */
+  /** Branch availability flag (available vs unavailable for ordering). */
   isAvailable: boolean;
-  /** True when sellable stock quantity > 0 (exact quantity is not exposed). */
+  /** Legacy alias of isAvailable for generated clients (no quantity inventory). */
   isInStock: boolean;
-  isCupRewardEligible: boolean;
 };
 
 export type CustomerMenuCategory = {
@@ -31,7 +30,21 @@ export type CustomerMenuCategory = {
   products: CustomerMenuProduct[];
 };
 
+export type CustomerMenuPagination = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNextPage: boolean;
+};
+
 export type CustomerBranchMenu = {
+  branch: CustomerMenuBranch;
+  products: CustomerMenuProduct[];
+  pagination: CustomerMenuPagination;
+};
+
+export type CustomerBranchMenuLegacy = {
   branch: CustomerMenuBranch;
   categories: CustomerMenuCategory[];
 };
@@ -56,8 +69,6 @@ export type MenuProductRow = {
     createdAt: Date;
   };
   isAvailable: boolean;
-  stockQuantity: number;
-  isCupRewardEligible: boolean;
 };
 
 export function toCustomerMenuProduct(row: MenuProductRow): CustomerMenuProduct {
@@ -71,15 +82,14 @@ export function toCustomerMenuProduct(row: MenuProductRow): CustomerMenuProduct 
     imageUrl: row.imageUrl,
     price: formatMoneyValue(row.price),
     isAvailable: row.isAvailable,
-    isInStock: row.isAvailable && row.stockQuantity > 0,
-    isCupRewardEligible: row.isCupRewardEligible,
+    isInStock: row.isAvailable,
   };
 }
 
 export function buildCustomerBranchMenu(
   branch: CustomerMenuBranch,
   rows: MenuProductRow[],
-): CustomerBranchMenu {
+): CustomerBranchMenuLegacy {
   const categoryMap = new Map<string, CustomerMenuCategory>();
 
   for (const row of rows) {

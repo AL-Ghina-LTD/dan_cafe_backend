@@ -232,7 +232,7 @@ describe('Orders Phase B lifecycle', () => {
     );
   });
 
-  it('decline cancels and restores stock once', async () => {
+  it('decline cancels without inventory restoration', async () => {
     const now = new Date();
     const prisma = buildLifecycleMock(basePaidOrder(now));
     await declineAdminOrder({
@@ -242,17 +242,17 @@ describe('Orders Phase B lifecycle', () => {
       now,
     });
     assert.equal(prisma.getOrder().status, OrderStatus.CANCELLED);
-    assert.equal(prisma.getStockRestoreCount(), 1);
+    assert.equal(prisma.getStockRestoreCount(), 0);
     await declineAdminOrder({
       organizationPrisma: prisma,
       staff: staffAdmin(),
       orderIdParam: ORDER_ID,
       now,
     });
-    assert.equal(prisma.getStockRestoreCount(), 1);
+    assert.equal(prisma.getStockRestoreCount(), 0);
   });
 
-  it('lazy timeout cancels and restores stock once', async () => {
+  it('lazy timeout cancels without inventory restoration', async () => {
     const now = new Date();
     const pastDeadline = new Date(now.getTime() - 1000);
     const prisma = buildLifecycleMock(
@@ -263,7 +263,7 @@ describe('Orders Phase B lifecycle', () => {
       await ensureBranchAcceptanceDeadline(innerTx, order as never, now);
     });
     assert.equal(prisma.getOrder().branchAcceptanceStatus, BranchAcceptanceStatus.TIMED_OUT);
-    assert.equal(prisma.getStockRestoreCount(), 1);
+    assert.equal(prisma.getStockRestoreCount(), 0);
   });
 
   it('cannot accept after timeout finalized', async () => {
@@ -288,7 +288,7 @@ describe('Orders Phase B lifecycle', () => {
     );
   });
 
-  it('customer direct cancel within 3 minutes restores stock once', async () => {
+  it('customer direct cancel within 3 minutes does not restore inventory', async () => {
     const now = new Date();
     const prisma = buildLifecycleMock(basePaidOrder(now));
     await cancelCustomerOrderDirect({
@@ -298,14 +298,14 @@ describe('Orders Phase B lifecycle', () => {
       now,
     });
     assert.equal(prisma.getOrder().status, OrderStatus.CANCELLED);
-    assert.equal(prisma.getStockRestoreCount(), 1);
+    assert.equal(prisma.getStockRestoreCount(), 0);
     await cancelCustomerOrderDirect({
       organizationPrisma: prisma,
       customerUserId: CUSTOMER_A,
       orderIdParam: ORDER_ID,
       now,
     });
-    assert.equal(prisma.getStockRestoreCount(), 1);
+    assert.equal(prisma.getStockRestoreCount(), 0);
   });
 
   it('direct cancel rejected after 3 minutes', async () => {
@@ -360,7 +360,7 @@ describe('Orders Phase B lifecycle', () => {
     );
   });
 
-  it('MANAGER approves cancellation and restores stock once', async () => {
+  it('MANAGER approves cancellation without inventory restoration', async () => {
     const created = new Date(Date.now() - ORDER_DIRECT_CANCEL_WINDOW_MS - 1000);
     const now = new Date();
     const prisma = buildLifecycleMock(basePaidOrder(now, { createdAt: created }));
@@ -377,7 +377,7 @@ describe('Orders Phase B lifecycle', () => {
       now,
     });
     assert.equal(prisma.getOrder().status, OrderStatus.CANCELLED);
-    assert.equal(prisma.getStockRestoreCount(), 1);
+    assert.equal(prisma.getStockRestoreCount(), 0);
   });
 
   it('EMPLOYEE cannot approve cancellation', async () => {

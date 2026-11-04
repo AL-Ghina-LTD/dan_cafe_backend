@@ -14,8 +14,12 @@ import { OrderError } from './errors';
 import { DevelopmentAutoPaidSettlement } from './payment/orderPaymentSettlement.port';
 import {
   attachCupMockToTx,
+  cupGrantAvailable,
+  defaultCupEnabledSettings,
   type CupMockState,
 } from '../cupRewards/cupRewardTestMock';
+import { restoreCupRewardOnce } from '../cupRewards/restoreCupRewardOnce.service';
+import { CupRewardError } from '../cupRewards/errors';
 import {
   attachLoyaltyMockToTx,
   type LoyaltyMockState,
@@ -73,11 +77,22 @@ type MockState = {
   stockQty?: number;
 };
 
-function buildMockPrisma(state: MockState, options?: { productAvailable?: boolean }) {
+const CUP_GRANT_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+function buildMockPrisma(
+  state: MockState,
+  options?: {
+    productAvailable?: boolean;
+    branchOfferingAvailable?: boolean;
+    cupRewardsEnabled?: boolean;
+    cupState?: CupMockState;
+  },
+) {
   if (state.stockQty === undefined) {
     state.stockQty = 100;
   }
   const productAvailable = options?.productAvailable ?? true;
+  const branchOfferingAvailable = options?.branchOfferingAvailable ?? true;
   const branch = {
     id: BRANCH_ID,
     code: 'BR01',
@@ -86,6 +101,7 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
     timezone: 'UTC',
     status: BranchStatus.ACTIVE,
     isPickupEnabled: true,
+    cupRewardsEnabled: options?.cupRewardsEnabled ?? false,
     openingHours: [
       {
         dayOfWeek: 0,
@@ -139,11 +155,10 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
     nameAr: '?????',
     price: { toFixed: () => '18.00' },
     isActive: true,
-    isCupRewardEligible: false,
     category: { isActive: true },
   };
 
-  const cupState: CupMockState = {
+  const cupState: CupMockState = options?.cupState ?? {
     settings: new Map(),
     accounts: [],
     transactions: [],
@@ -185,7 +200,15 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
     },
     branchProduct: {
       findMany: async () =>
-        productAvailable ? [{ productId: PRODUCT_ID, isAvailable: true, id: BRANCH_PRODUCT_ROW_ID }] : [],
+        productAvailable
+          ? [
+              {
+                productId: PRODUCT_ID,
+                isAvailable: branchOfferingAvailable,
+                id: BRANCH_PRODUCT_ROW_ID,
+              },
+            ]
+          : [],
     },
     $queryRaw: async (query: TemplateStringsArray) => {
       const sql = query.join(' ');
@@ -195,6 +218,10 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
       }
       if (sql.includes('branch_product_stock')) {
         return [{ branch_product_id: BRANCH_PRODUCT_ROW_ID, quantity: state.stockQty ?? 0 }];
+      }
+      if (sql.includes('FROM "orders"') && sql.includes('FOR UPDATE')) {
+        const locked = state.orders[0];
+        return locked ? [{ id: locked.id }] : [];
       }
       return [];
     },
@@ -231,10 +258,13 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
           loyaltyDiscountMinor: args.data.loyaltyDiscountMinor ?? 0,
           cupRewardUsed: args.data.cupRewardUsed ?? false,
           cupRewardDiscountMinor: args.data.cupRewardDiscountMinor ?? 0,
-          cupRewardProductId: args.data.cupRewardProductId ?? null,
-          cupRewardProductNameEn: args.data.cupRewardProductNameEn ?? null,
-          cupRewardProductNameAr: args.data.cupRewardProductNameAr ?? null,
-          cupRewardOrderItemId: args.data.cupRewardOrderItemId ?? null,
+          cupRewardGrantId: args.data.cupRewardGrantId ?? null,
+          cupRewardValueMinor: args.data.cupRewardValueMinor ?? 0,
+          cupRewardConfigSnapshotJson: args.data.cupRewardConfigSnapshotJson ?? null,
+          cupRewardRestoredAt: null as Date | null,
+          pickupQrToken: args.data.pickupQrToken ?? null,
+          pickupQrTokenHash: args.data.pickupQrTokenHash ?? null,
+          pickupQrConsumedAt: null as Date | null,
           pickupAt: args.data.pickupAt,
           branchTimezone: args.data.branchTimezone,
           branchCode: args.data.branchCode,
@@ -310,6 +340,48 @@ function buildMockPrisma(state: MockState, options?: { productAvailable?: boolea
           }
           return true;
         });
+      },
+      updateMany: async (args: {
+        where: {
+          id?: string;
+          cupRewardUsed?: boolean;
+          cupRewardRestoredAt?: null;
+          pickupQrTokenHash?: null;
+        };
+        data: {
+          cupRewardRestoredAt?: Date;
+          pickupQrToken?: string;
+          pickupQrTokenHash?: string;
+        };
+      }) => {
+        let count = 0;
+        for (const order of state.orders) {
+          if (args.where.id && order.id !== args.where.id) continue;
+          if (args.where.cupRewardUsed === true && !order.cupRewardUsed) continue;
+          if (
+            args.where.cupRewardRestoredAt === null &&
+            order.cupRewardRestoredAt != null
+          ) {
+            continue;
+          }
+          if (
+            args.where.pickupQrTokenHash === null &&
+            order.pickupQrTokenHash != null
+          ) {
+            continue;
+          }
+          if (args.data.cupRewardRestoredAt !== undefined) {
+            order.cupRewardRestoredAt = args.data.cupRewardRestoredAt;
+          }
+          if (args.data.pickupQrToken !== undefined) {
+            order.pickupQrToken = args.data.pickupQrToken;
+          }
+          if (args.data.pickupQrTokenHash !== undefined) {
+            order.pickupQrTokenHash = args.data.pickupQrTokenHash;
+          }
+          count += 1;
+        }
+        return { count };
       },
     },
   };
@@ -398,7 +470,7 @@ describe('createCustomerOrder', () => {
     assert.equal(state.orders.length, 1);
   });
 
-  it('deducts stock on successful create', async () => {
+  it('does not deduct inventory quantity on successful create', async () => {
     const now = new Date('2026-10-14T10:00:00.000Z');
     const state: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 20 };
     const { prisma } = buildMockPrisma(state);
@@ -406,46 +478,46 @@ describe('createCustomerOrder', () => {
     await createCustomerOrder({
       organizationPrisma: prisma,
       customerUserId: CUSTOMER_A,
-      idempotencyKey: 'stock-deduct',
+      idempotencyKey: 'no-inventory-deduct',
       branchId: BRANCH_ID,
       pickupAt: futurePickupIso(now),
       items: [{ productId: PRODUCT_ID, quantity: 5 }],
       now,
     });
 
-    assert.equal(state.stockQty, 15);
+    assert.equal(state.stockQty, 20);
   });
 
-  it('rejects insufficient stock without creating order', async () => {
+  it('rejects unavailable branch product without creating order', async () => {
     const now = new Date('2026-10-14T10:00:00.000Z');
-    const state: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 4 };
-    const { prisma } = buildMockPrisma(state);
+    const state: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 20 };
+    const { prisma } = buildMockPrisma(state, { branchOfferingAvailable: false });
 
     await assert.rejects(
       () =>
         createCustomerOrder({
           organizationPrisma: prisma,
           customerUserId: CUSTOMER_A,
-          idempotencyKey: 'stock-fail',
+          idempotencyKey: 'unavailable-product',
           branchId: BRANCH_ID,
           pickupAt: futurePickupIso(now),
           items: [{ productId: PRODUCT_ID, quantity: 5 }],
           now,
         }),
-      (error: unknown) => error instanceof OrderError && error.code === 'ORDER_INSUFFICIENT_STOCK',
+      (error: unknown) => error instanceof OrderError && error.code === 'ORDER_PRODUCT_UNAVAILABLE',
     );
     assert.equal(state.orders.length, 0);
-    assert.equal(state.stockQty, 4);
+    assert.equal(state.stockQty, 20);
   });
 
-  it('idempotent replay does not deduct stock twice', async () => {
+  it('allows repeated orders without inventory deduction', async () => {
     const now = new Date('2026-10-14T10:00:00.000Z');
     const state: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 20 };
     const { prisma } = buildMockPrisma(state);
     const body = {
       organizationPrisma: prisma,
       customerUserId: CUSTOMER_A,
-      idempotencyKey: 'stock-idem',
+      idempotencyKey: 'repeat-order',
       branchId: BRANCH_ID,
       pickupAt: futurePickupIso(now),
       items: [{ productId: PRODUCT_ID, quantity: 5 }],
@@ -453,8 +525,12 @@ describe('createCustomerOrder', () => {
     };
 
     await createCustomerOrder(body);
-    await createCustomerOrder(body);
-    assert.equal(state.stockQty, 15);
+    await createCustomerOrder({
+      ...body,
+      idempotencyKey: 'repeat-order-2',
+    });
+    assert.equal(state.stockQty, 20);
+    assert.equal(state.orders.length, 2);
   });
 
   it('conflicts when idempotency key reused with different body', async () => {
@@ -657,6 +733,171 @@ describe('admin order access', () => {
           branchId: OTHER_BRANCH,
         }),
       (error: unknown) => error instanceof OrderError && error.code === 'ORDER_FORBIDDEN',
+    );
+  });
+});
+
+describe('createCustomerOrder cup reward reuse after cancellation', () => {
+  it('second order references same grant after restore (no duplicate-grant failure)', async () => {
+    const now = new Date('2026-10-14T10:00:00.000Z');
+    const cupState: CupMockState = {
+      settings: defaultCupEnabledSettings(),
+      accounts: [{ customerUserId: CUSTOMER_A, currentProgress: 0, availableFreeCups: 1 }],
+      grants: [
+        cupGrantAvailable({
+          id: CUP_GRANT_ID,
+          customerUserId: CUSTOMER_A,
+          rewardValueMinor: 1500,
+        }),
+      ],
+      transactions: [],
+    };
+    const mockState: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 20 };
+    const { prisma } = buildMockPrisma(mockState, {
+      cupRewardsEnabled: true,
+      cupState,
+    });
+
+    const first = await createCustomerOrder({
+      organizationPrisma: prisma,
+      customerUserId: CUSTOMER_A,
+      idempotencyKey: 'cup-reuse-1',
+      branchId: BRANCH_ID,
+      pickupAt: futurePickupIso(now),
+      items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      useCupReward: true,
+      now,
+      paymentSettlement: new DevelopmentAutoPaidSettlement(),
+    });
+    assert.equal(first.order.cupRewardUsed, true);
+
+    const order1Row = mockState.orders.find((o) => o.id === first.order.id);
+    assert.ok(order1Row);
+
+    await prisma.$transaction(async (tx) => {
+      const restored = await restoreCupRewardOnce(
+        tx,
+        {
+          id: first.order.id,
+          customerUserId: CUSTOMER_A,
+          cupRewardUsed: true,
+          cupRewardRestoredAt: null,
+          cupRewardGrantId: order1Row!.cupRewardGrantId as string,
+          cupRewardValueMinor: order1Row!.cupRewardValueMinor as number,
+          cupRewardConfigSnapshotJson: { rewardValueMinor: 1500 },
+        },
+        now,
+      );
+      assert.equal(restored, true);
+    });
+
+    const second = await createCustomerOrder({
+      organizationPrisma: prisma,
+      customerUserId: CUSTOMER_A,
+      idempotencyKey: 'cup-reuse-2',
+      branchId: BRANCH_ID,
+      pickupAt: futurePickupIso(now),
+      items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      useCupReward: true,
+      now,
+      paymentSettlement: new DevelopmentAutoPaidSettlement(),
+    });
+
+    const order2Row = mockState.orders.find((o) => o.id === second.order.id);
+    assert.equal(order1Row!.cupRewardGrantId, CUP_GRANT_ID);
+    assert.equal(order2Row?.cupRewardGrantId, CUP_GRANT_ID);
+    assert.equal(order1Row!.cupRewardValueMinor, 1500);
+    assert.equal(order2Row?.cupRewardValueMinor, 1500);
+  });
+
+  it('idempotent replay with cup reward consumes grant once', async () => {
+    const now = new Date('2026-10-14T10:00:00.000Z');
+    const cupState: CupMockState = {
+      settings: defaultCupEnabledSettings(),
+      accounts: [{ customerUserId: CUSTOMER_A, currentProgress: 0, availableFreeCups: 1 }],
+      grants: [
+        cupGrantAvailable({
+          id: CUP_GRANT_ID,
+          customerUserId: CUSTOMER_A,
+          rewardValueMinor: 1500,
+        }),
+      ],
+      transactions: [],
+    };
+    const mockState: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 20 };
+    const { prisma } = buildMockPrisma(mockState, {
+      cupRewardsEnabled: true,
+      cupState,
+    });
+    const body = {
+      organizationPrisma: prisma,
+      customerUserId: CUSTOMER_A,
+      idempotencyKey: 'cup-idem',
+      branchId: BRANCH_ID,
+      pickupAt: futurePickupIso(now),
+      items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      useCupReward: true,
+      now,
+      paymentSettlement: new DevelopmentAutoPaidSettlement(),
+    };
+
+    const first = await createCustomerOrder(body);
+    const second = await createCustomerOrder(body);
+    assert.equal(first.created, true);
+    assert.equal(second.created, false);
+    assert.equal(
+      cupState.transactions.filter((t) => t.type === 'FREE_CUP_REDEEMED').length,
+      1,
+    );
+  });
+
+  it('second cup order without restore fails when grant already redeemed', async () => {
+    const now = new Date('2026-10-14T10:00:00.000Z');
+    const cupState: CupMockState = {
+      settings: defaultCupEnabledSettings(),
+      accounts: [{ customerUserId: CUSTOMER_A, currentProgress: 0, availableFreeCups: 1 }],
+      grants: [
+        cupGrantAvailable({
+          id: CUP_GRANT_ID,
+          customerUserId: CUSTOMER_A,
+          rewardValueMinor: 1500,
+        }),
+      ],
+      transactions: [],
+    };
+    const mockState: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 20 };
+    const { prisma } = buildMockPrisma(mockState, {
+      cupRewardsEnabled: true,
+      cupState,
+    });
+
+    await createCustomerOrder({
+      organizationPrisma: prisma,
+      customerUserId: CUSTOMER_A,
+      idempotencyKey: 'cup-a',
+      branchId: BRANCH_ID,
+      pickupAt: futurePickupIso(now),
+      items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      useCupReward: true,
+      now,
+      paymentSettlement: new DevelopmentAutoPaidSettlement(),
+    });
+
+    await assert.rejects(
+      () =>
+        createCustomerOrder({
+          organizationPrisma: prisma,
+          customerUserId: CUSTOMER_A,
+          idempotencyKey: 'cup-b',
+          branchId: BRANCH_ID,
+          pickupAt: futurePickupIso(now),
+          items: [{ productId: PRODUCT_ID, quantity: 1 }],
+          useCupReward: true,
+          now,
+          paymentSettlement: new DevelopmentAutoPaidSettlement(),
+        }),
+      (error: unknown) =>
+        error instanceof CupRewardError && error.code === 'CUP_REWARD_NOT_AVAILABLE',
     );
   });
 });

@@ -4604,26 +4604,28 @@ npm run prisma:generate && npm run prisma:deploy:organization
 
 > **Status:** **IMPLEMENTED** (2026-10-24)  
 > **Module:** `src/modules/cupRewards/` + order create/fulfillment/cancel integration  
-> **Migration:** `20261024160000_add_cup_rewards_c1`  
-> **OpenAPI:** customer `GET /api/cup-rewards`, `CreateOrderBody.useCupReward`, order cup fields; ERP product `isCupRewardEligible`, membership lookup cup summary
+> **Migrations:** `20261024160000_add_cup_rewards_c1`, `20261103160000_cup_rewards_branch_participation`, `20261103180000_cup_reward_sar_value`  
+> **OpenAPI:** customer `GET /api/cup-rewards`, `CreateOrderBody.useCupReward`, order cup monetary fields; branch `cupRewardsEnabled`, membership lookup cup summary
 
 ### 38.1 Separate from loyalty points
 
-Cup stamps and free cups use **`customer_cup_reward_accounts`** and **`cup_reward_transactions`** — not `loyalty_transactions`. Organization-wide / cross-branch progress on the customer account.
+Cup purchase progress and earned **fixed-value SAR rewards** use **`customer_cup_reward_accounts`**, **`cup_reward_grants`**, and **`cup_reward_transactions`** — not `loyalty_transactions` or a second points balance. Progress is organization-wide across participating branches.
 
 ### 38.2 Business rules
 
-- **One eligible completed order/visit = one stamp** (not one stamp per drink quantity in the same order).
-- **Dynamic Nth cup free:** `cups.free_cup_number` (default **7** → complete **6** paid qualifying visits → **7th** eligible cup free). Required paid cups = `freeCupNumber - 1`.
-- Stamp awarded only when order transitions to **`COMPLETED`** (same timing authority as loyalty earn).
-- **Product eligibility:** `products.is_cup_reward_eligible`; order items store `is_cup_reward_eligible_snapshot`.
-- **Free cup redemption:** optional `useCupReward` on order create; backend applies discount to **lowest-priced eligible** line (one unit). Pricing order: merchandise subtotal → **cup discount** → loyalty discount → payable total. Loyalty **earn** uses final payable after both discounts.
-- **Cancellation:** `restoreCupRewardOnce` restores a redeemed free cup exactly once (parallel to loyalty redemption restore).
+- **One completed customer order at a participating branch = one stamp** (product mix and line quantities do not add extra stamps).
+- **Participation:** global `cups.enabled` **and** branch `cup_rewards_enabled` must both be true for stamp earn and for redeeming a reward at checkout.
+- **Dynamic Nth purchase:** `cups.free_cup_number` (default **7** → complete **6** qualifying purchases → earn a reward). Required purchases = `freeCupNumber - 1`.
+- **Configurable reward value:** `cups.reward_value_minor` (default **1500** = 15.00 SAR). Each earned reward is stored as a **`cup_reward_grants`** row with **`reward_value_minor` snapshot** at earn time (admin changes do not alter existing grants).
+- Stamp awarded only when order transitions to **`COMPLETED`**. Orders that used a cup reward do **not** earn a stamp.
+- **Redemption:** optional `useCupReward` on order create at a participating branch. **FIFO** — oldest `AVAILABLE` grant is consumed. Discount = `min(grant.rewardValueMinor, merchandise subtotal before loyalty)`. **No carry-forward** of unused value in V1 (full grant consumed). Pricing order: subtotal → **cup discount** → loyalty discount → payable total. Loyalty **earn** uses final payable. Zero-payable orders remain **PAID** under current dev settlement (no fake gateway).
+- **Cancellation:** `restoreCupRewardOnce` restores the **same grant** with its original value exactly once.
 
 ### 38.3 Exactly-once
 
-- `orders.cup_processed_at` claim + `UNIQUE (source_order_id, type)` on `cup_reward_transactions` for `STAMP_EARNED`, `FREE_CUP_REDEEMED`, `REWARD_RESTORED`.
-- Config change: current target reconciles progress on summary read (may grant pending free cups without deleting history).
+- `orders.cup_processed_at` claim + `UNIQUE (source_order_id, type)` on `cup_reward_transactions` for `STAMP_EARNED`, `FREE_CUP_EARNED`, `FREE_CUP_REDEEMED`, `REWARD_RESTORED`.
+- `orders.cup_reward_grant_id` links redemption to the grant; grant status `REDEEMED` ↔ order id.
+- Legacy `available_free_cups` counter kept in sync with grant count for compatibility; authoritative value per reward is on **`cup_reward_grants`**.
 
 ### 38.4 Configuration keys
 
@@ -4631,6 +4633,7 @@ Cup stamps and free cups use **`customer_cup_reward_accounts`** and **`cup_rewar
 |-----|---------|
 | `cups.enabled` | `false` |
 | `cups.free_cup_number` | `7` (min 2) |
+| `cups.reward_value_minor` | `1500` (15.00 SAR) |
 
 ### 38.5 Migration command
 
@@ -4640,6 +4643,8 @@ From `dan_cafe_backend`:
 npm run prisma:generate && npm run prisma:deploy:organization
 ```
 
+Applies **`20261103180000_cup_reward_sar_value`**: creates `cup_reward_grants`, backfills one grant per legacy `available_free_cups` at **1500** minor, drops free-product order columns, adds `orders.cup_reward_value_minor` / `cup_reward_grant_id`.
+
 ---
 
-*End of master technical documentation (v1.36.0 — C1 cup reward program implemented).*
+*End of master technical documentation (v1.38.0 — C1 cup rewards: fixed SAR value, grant snapshots, FIFO, no product free-item logic).*

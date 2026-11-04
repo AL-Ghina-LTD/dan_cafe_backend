@@ -1,23 +1,26 @@
+import type { Prisma } from '@prisma/client-organization';
+
 import { CupRewardError } from './errors';
 import type { CupRewardConfigSnapshot } from './cupRewardConfig';
-import {
-  selectLowestPriceEligibleCupLine,
-  type CupEligibleLineCandidate,
-} from './selectLowestPriceEligibleCupLine';
+import { lockOldestAvailableCupRewardGrant } from './cupRewardGrant.service';
 
 export type ValidatedCupRewardRedemption = {
+  grantId: string;
+  rewardValueMinor: number;
   discountMinor: number;
-  productId: string;
-  productNameEn: string;
-  productNameAr: string;
+  configSnapshotJson: unknown;
 };
 
-export function validateCupRewardRedemption(input: {
-  useCupReward: boolean;
-  config: CupRewardConfigSnapshot;
-  availableFreeCups: number;
-  lineCandidates: CupEligibleLineCandidate[];
-}): ValidatedCupRewardRedemption | null {
+export async function resolveCupRewardRedemption(
+  tx: Prisma.TransactionClient,
+  input: {
+    useCupReward: boolean;
+    config: CupRewardConfigSnapshot;
+    branchCupRewardsEnabled: boolean;
+    customerUserId: string;
+    orderSubtotalMinor: number;
+  },
+): Promise<ValidatedCupRewardRedemption | null> {
   if (!input.useCupReward) {
     return null;
   }
@@ -26,27 +29,37 @@ export function validateCupRewardRedemption(input: {
     throw new CupRewardError('CUP_REWARD_DISABLED', 400, 'Cup rewards are not enabled');
   }
 
-  if (input.availableFreeCups <= 0) {
+  if (!input.branchCupRewardsEnabled) {
+    throw new CupRewardError(
+      'CUP_REWARD_BRANCH_NOT_PARTICIPATING',
+      400,
+      'This branch does not participate in the cup reward program',
+    );
+  }
+
+  if (input.orderSubtotalMinor <= 0) {
+    throw new CupRewardError(
+      'CUP_REWARD_EMPTY_CART',
+      400,
+      'Cart must contain at least one product to use a cup reward',
+    );
+  }
+
+  const grant = await lockOldestAvailableCupRewardGrant(tx, input.customerUserId);
+  if (!grant) {
     throw new CupRewardError(
       'CUP_REWARD_NOT_AVAILABLE',
       400,
-      'No free cup reward is available',
+      'No cup reward is available',
     );
   }
 
-  const selected = selectLowestPriceEligibleCupLine(input.lineCandidates);
-  if (!selected) {
-    throw new CupRewardError(
-      'CUP_REWARD_NO_ELIGIBLE_PRODUCT',
-      400,
-      'Cart has no product eligible for the cup reward',
-    );
-  }
+  const discountMinor = Math.min(grant.rewardValueMinor, input.orderSubtotalMinor);
 
   return {
-    discountMinor: selected.discountMinor,
-    productId: selected.productId,
-    productNameEn: selected.productNameEn,
-    productNameAr: selected.productNameAr,
+    grantId: grant.id,
+    rewardValueMinor: grant.rewardValueMinor,
+    discountMinor,
+    configSnapshotJson: grant.configSnapshotJson ?? input.config,
   };
 }

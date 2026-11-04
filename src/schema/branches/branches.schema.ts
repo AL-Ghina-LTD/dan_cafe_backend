@@ -88,6 +88,7 @@ export type CreateBranchPayload = {
   timezone: string;
   status: BranchStatus;
   isPickupEnabled: boolean;
+  cupRewardsEnabled?: boolean;
   sortOrder: number;
   openingHours: ParsedOpeningHour[];
 };
@@ -113,6 +114,9 @@ export const createBranchBodySchema = Joi.object<CreateBranchPayload>({
     .messages({ 'any.only': 'status must be ACTIVE or INACTIVE' }),
   isPickupEnabled: Joi.boolean().default(true).messages({
     'boolean.base': 'isPickupEnabled must be a boolean',
+  }),
+  cupRewardsEnabled: Joi.boolean().default(false).messages({
+    'boolean.base': 'cupRewardsEnabled must be a boolean',
   }),
   sortOrder: Joi.number().integer().default(0).messages({
     'number.base': 'sortOrder must be an integer',
@@ -144,6 +148,9 @@ export const updateBranchBodySchema = Joi.object<UpdateBranchPayload>({
   timezone: requiredString('timezone', 64).optional(),
   isPickupEnabled: Joi.boolean().optional().messages({
     'boolean.base': 'isPickupEnabled must be a boolean',
+  }),
+  cupRewardsEnabled: Joi.boolean().optional().messages({
+    'boolean.base': 'cupRewardsEnabled must be a boolean',
   }),
   sortOrder: Joi.number().integer().optional().messages({
     'number.base': 'sortOrder must be an integer',

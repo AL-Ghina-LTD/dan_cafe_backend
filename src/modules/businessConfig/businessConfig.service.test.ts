@@ -127,7 +127,7 @@ describe('businessConfig service', () => {
     const snapshot = await getBusinessSettingsForErp(prisma);
     assert.equal(snapshot.categories.length, 2);
     assert.equal(snapshot.categories[0]?.key, 'cups');
-    assert.equal(snapshot.categories[0]?.settings.length, 2);
+    assert.equal(snapshot.categories[0]?.settings.length, 3);
     assert.equal(snapshot.categories[1]?.key, 'loyalty');
     assert.equal(snapshot.categories[1]?.settings.length, 6);
   });

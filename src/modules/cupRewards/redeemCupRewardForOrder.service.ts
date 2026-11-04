@@ -1,9 +1,4 @@
-import { randomUUID } from 'node:crypto';
-
-import {
-  CupRewardTransactionType,
-  type Prisma,
-} from '@prisma/client-organization';
+import type { Prisma } from '@prisma/client-organization';
 
 import { CupRewardError } from './errors';
 import type { CupRewardConfigSnapshot } from './cupRewardConfig';
@@ -11,6 +6,7 @@ import {
   ensureCustomerCupRewardAccount,
   lockCustomerCupRewardAccount,
 } from './cupRewardAccount.service';
+import { markCupRewardGrantRedeemed } from './cupRewardGrant.service';
 
 export async function redeemCupRewardForOrder(
   tx: Prisma.TransactionClient,
@@ -18,6 +14,9 @@ export async function redeemCupRewardForOrder(
     orderId: string;
     customerUserId: string;
     config: CupRewardConfigSnapshot;
+    grantId: string;
+    rewardValueMinor: number;
+    discountMinor: number;
   },
 ): Promise<void> {
   if (!input.config.enabled) {
@@ -31,7 +30,7 @@ export async function redeemCupRewardForOrder(
     throw new CupRewardError(
       'CUP_REWARD_NOT_AVAILABLE',
       400,
-      'No free cup reward is available',
+      'No cup reward is available',
     );
   }
 
@@ -42,29 +41,14 @@ export async function redeemCupRewardForOrder(
     data: { availableFreeCups: availableAfter },
   });
 
-  try {
-    await tx.cupRewardTransaction.create({
-      data: {
-        id: randomUUID(),
-        customerUserId: input.customerUserId,
-        type: CupRewardTransactionType.FREE_CUP_REDEEMED,
-        progressDelta: 0,
-        progressAfter: locked.currentProgress,
-        availableFreeCupsDelta: -1,
-        availableFreeCupsAfter: availableAfter,
-        sourceOrderId: input.orderId,
-        configSnapshotJson: input.config as Prisma.InputJsonValue,
-      },
-    });
-  } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code: string }).code === 'P2002'
-    ) {
-      return;
-    }
-    throw error;
-  }
+  await markCupRewardGrantRedeemed(tx, {
+    grantId: input.grantId,
+    orderId: input.orderId,
+    customerUserId: input.customerUserId,
+    rewardValueMinor: input.rewardValueMinor,
+    discountMinor: input.discountMinor,
+    config: input.config,
+    accountProgress: locked.currentProgress,
+    availableAfter,
+  });
 }

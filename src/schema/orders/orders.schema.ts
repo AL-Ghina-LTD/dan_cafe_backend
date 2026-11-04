@@ -23,6 +23,7 @@ export const createOrderBodySchema = Joi.object({
 export const listCustomerOrdersQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).optional(),
   limit: Joi.number().integer().min(1).max(50).optional(),
+  filter: Joi.string().valid('all', 'active', 'past').optional(),
 });
 
 export const listAdminOrdersQuerySchema = Joi.object({
@@ -57,8 +58,24 @@ export const cancellationReviewBodySchema = Joi.object({
 }).optional();
 
 export const fulfillmentStatusBodySchema = Joi.object({
-  status: Joi.string().valid('PREPARING', 'READY', 'COMPLETED').required(),
+  status: Joi.string().valid('PREPARING', 'READY').required(),
 }).required();
+
+export const adminPickupLookupBodySchema = Joi.object({
+  pickupQrToken: Joi.string().trim().max(64).optional(),
+  orderNumber: Joi.string().trim().max(32).optional(),
+})
+  .or('pickupQrToken', 'orderNumber')
+  .xor('pickupQrToken', 'orderNumber')
+  .required();
+
+export const confirmOrderPickupBodySchema = Joi.object({
+  pickupQrToken: Joi.string().trim().max(64).optional(),
+}).optional();
+
+export const adminBranchIdParamSchema = Joi.object({
+  branchId: uuid.required(),
+});
 
 export type CreateOrderBody = {
   branchId: string;
