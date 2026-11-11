@@ -16,9 +16,14 @@ import { lockOrderForUpdateById } from './lockOrderForUpdate';
 import { restoreOrderStockOnce } from './restoreOrderStockOnce';
 import { restoreCupRewardOnce } from '../../cupRewards/restoreCupRewardOnce.service';
 import { restoreLoyaltyRedemptionOnce } from '../../loyalty/restoreLoyaltyRedemptionOnce.service';
+import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrderCustomerNotification.service';
+import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 export async function declineAdminOrder(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   staff: StaffAuthorizationContext;
   orderIdParam: string;
   reason?: string | null;
@@ -28,7 +33,7 @@ export async function declineAdminOrder(input: {
   const orderId = parseOrderIdParam(input.orderIdParam);
   const reason = input.reason?.trim() || 'Branch declined the order';
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     let order = await lockOrderForUpdateById(tx, orderId);
     assertStaffCanAccessOrderBranch(input.staff, order.branchId);
     order = await ensureBranchAcceptanceDeadline(tx, order, now);
@@ -78,12 +83,40 @@ export async function declineAdminOrder(input: {
       note: reason,
     });
 
+    await enqueueOrderCustomerNotification({
+      db: tx,
+      customerUserId: order.customerUserId,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      event: ORDER_NOTIFICATION_EVENTS.branchDeclined,
+      now,
+    });
+
     const reloaded = await lockOrderForUpdateById(tx, order.id);
     await restoreOrderStockOnce(tx, reloaded, now);
     await restoreLoyaltyRedemptionOnce(tx, reloaded, now);
     await restoreCupRewardOnce(tx, reloaded, now);
 
     const finalOrder = await lockOrderForUpdateById(tx, order.id);
-    return { order: toAdminOrderPublic(finalOrder, now), changed: true };
+    return {
+      order: toAdminOrderPublic(finalOrder, now),
+      changed: true,
+      socket: {
+        orderId: finalOrder.id,
+        branchId: finalOrder.branchId,
+        customerUserId: finalOrder.customerUserId,
+        event: ORDER_SOCKET_EVENTS.branchDeclined,
+      },
+    };
   });
+
+  if (result.changed && result.socket && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      ...result.socket,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, changed: result.changed };
 }

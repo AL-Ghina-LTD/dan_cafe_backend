@@ -55,6 +55,7 @@ export async function postAdminOrderConfirmPickup(req: Request, res: Response): 
     const body = (req.body ?? {}) as { pickupQrToken?: string };
     const result = await confirmAdminOrderPickup({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       staff,
       orderIdParam: req.params.orderId as string,
       pickupQrTokenRaw: body.pickupQrToken,

@@ -12,6 +12,7 @@ import {
 
 import { acceptAdminOrder } from './branchAcceptOrder.service';
 import { declineAdminOrder } from './branchDeclineOrder.service';
+import { attachNotificationOutboxMockToTx } from '../../notifications/notificationTestMock';
 import { cancelCustomerOrderDirect } from './customerDirectCancelOrder.service';
 import { createCustomerOrderCancellationRequest } from './createCancellationRequest.service';
 import { approveAdminOrderCancellationRequest } from './approveCancellationRequest.service';
@@ -127,6 +128,8 @@ function buildLifecycleMock(initial: MockOrder, options?: { stockRestoreCount?: 
     userRole: { findMany: async () => [{ role: { key: 'CUSTOMER' } }] },
     $executeRaw: async () => 1,
   };
+
+  attachNotificationOutboxMockToTx(tx as Record<string, unknown>);
 
   const prisma = {
     $transaction: async (fn: (inner: typeof tx) => Promise<unknown>) => fn(tx),

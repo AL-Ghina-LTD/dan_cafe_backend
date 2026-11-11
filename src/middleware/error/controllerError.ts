@@ -6,6 +6,8 @@ import { BusinessConfigError } from '../../modules/businessConfig/errors';
 import { BranchError } from '../../modules/branches/errors';
 import { CupRewardError } from '../../modules/cupRewards/errors';
 import { LoyaltyError } from '../../modules/loyalty/errors';
+import { DeviceTokenError } from '../../modules/deviceTokens/errors';
+import { NotificationError } from '../../modules/notifications/errors';
 import { MembershipError } from '../../modules/membership/errors';
 import { MenuError } from '../../modules/menu/errors';
 import { OrderError } from '../../modules/orders/errors';
@@ -18,6 +20,8 @@ type DomainError =
   | BranchError
   | BusinessConfigError
   | MenuError
+  | DeviceTokenError
+  | NotificationError
   | MembershipError
   | LoyaltyError
   | CupRewardError
@@ -31,6 +35,8 @@ const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
   BranchError,
   BusinessConfigError,
   MenuError,
+  DeviceTokenError,
+  NotificationError,
   MembershipError,
   LoyaltyError,
   CupRewardError,

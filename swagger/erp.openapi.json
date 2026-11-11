@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe ERP API",
     "description": "Organization operational portal for ADMIN, MANAGER, and EMPLOYEE (email + password). Includes staff auth, branch/menu administration, and staff provisioning. Not the platform Super Admin.",
-    "version": "1.23.0"
+    "version": "1.25.0"
   },
   "servers": [
     {
@@ -69,7 +69,7 @@
         ],
         "operationId": "listAdminBranches",
         "summary": "List branches for staff management",
-        "description": "ADMIN: all ACTIVE and INACTIVE branches. MANAGER: assigned branches only. EMPLOYEE: forbidden.",
+        "description": "ADMIN: all ACTIVE and INACTIVE branches. MANAGER/EMPLOYEE: assigned branches only.",
         "security": [
           {
             "bearerAuth": []
@@ -270,7 +270,7 @@
         ],
         "operationId": "upsertAdminBranchProduct",
         "summary": "Offer, update availability, or remove branch product association",
-        "description": "isOffered=false deletes branch_products row (not master product). isAvailable=false keeps offering but hides from customer menu.",
+        "description": "ADMIN: full offering control (isOffered removes association). MANAGER: may update isAvailable only on products already offered at assigned branches.",
         "security": [
           {
             "bearerAuth": []
@@ -460,7 +460,7 @@
         ],
         "operationId": "updateAdminBranch",
         "summary": "Update branch details and opening hours",
-        "description": "ADMIN: any branch, all mutable fields. MANAGER: assigned branches only; cannot change code, status, or sortOrder.",
+        "description": "ADMIN only. Updates branch details and opening hours.",
         "security": [
           {
             "bearerAuth": []
@@ -1014,6 +1014,75 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "operationId": "deleteAdminOrderById",
+        "summary": "Permanently delete order (organization ADMIN only)",
+        "description": "Removes the order and dependent rows after reversing loyalty and cup-reward ledger effects. Does not trigger socket or push notifications. Historical branch sales reports will no longer include this order.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderDeleteSuccess"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Deletion blocked (loyalty or cup reward constraints)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/admin/orders/{orderId}/accept": {
@@ -1553,6 +1622,85 @@
         }
       }
     },
+    "/api/admin/reports/branch-sales": {
+      "get": {
+        "tags": [
+          "AdminReports"
+        ],
+        "operationId": "getAdminBranchSalesReport",
+        "summary": "Branch sales summary (completed paid orders)",
+        "description": "ADMIN: org-wide or filter by branchId. MANAGER: assigned branches only. EMPLOYEE: forbidden. Sales use COMPLETED + PAID orders by pickupQrConsumedAt; cancelled count uses cancelledAt.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchSalesReportSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/settings/business": {
       "get": {
         "tags": [
@@ -2066,7 +2214,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TokenRefreshBody"
+                "$ref": "#/components/schemas/AuthLogoutBody"
               }
             }
           }
@@ -2413,6 +2561,24 @@
           "refreshToken": {
             "type": "string",
             "description": "Opaque refresh token from OTP verify or prior refresh"
+          }
+        }
+      },
+      "AuthLogoutBody": {
+        "type": "object",
+        "required": [
+          "refreshToken"
+        ],
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token for the session being logged out"
+          },
+          "installationId": {
+            "type": "string",
+            "description": "Optional stable app installation id — when set, revokes the matching FCM device registration for this customer",
+            "minLength": 8,
+            "maxLength": 128
           }
         }
       },
@@ -4867,6 +5033,38 @@
           }
         }
       },
+      "AdminOrderDeleteData": {
+        "type": "object",
+        "required": [
+          "orderId",
+          "orderNumber"
+        ],
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminOrderDeleteSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AdminOrderDeleteData"
+          }
+        }
+      },
       "CustomerOrderListData": {
         "type": "object",
         "required": [
@@ -4898,6 +5096,75 @@
           },
           "data": {
             "$ref": "#/components/schemas/CustomerOrderListData"
+          }
+        }
+      },
+      "BranchSalesReport": {
+        "type": "object",
+        "required": [
+          "branchId",
+          "from",
+          "to",
+          "completedOrdersCount",
+          "cancelledOrdersCount",
+          "grossSales",
+          "discounts",
+          "netSales",
+          "currencyCode"
+        ],
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedOrdersCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cancelledOrdersCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "grossSales": {
+            "type": "string",
+            "example": "1250.00"
+          },
+          "discounts": {
+            "type": "string",
+            "example": "45.00"
+          },
+          "netSales": {
+            "type": "string",
+            "example": "1205.00"
+          },
+          "currencyCode": {
+            "type": "string",
+            "example": "SAR"
+          }
+        }
+      },
+      "BranchSalesReportSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/BranchSalesReport"
           }
         }
       }

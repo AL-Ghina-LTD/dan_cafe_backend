@@ -46,6 +46,8 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(paths.includes('/api/branches/{branchId}/products/best-selling'));
     assert.ok(paths.includes('/api/orders'));
     assert.ok(paths.includes('/api/membership'));
+    assert.ok(paths.includes('/api/me/device-tokens'));
+    assert.ok(paths.includes('/api/me/notification-preferences'));
     assert.ok(paths.includes('/api/loyalty'));
     assert.ok(paths.includes('/api/loyalty/transactions'));
     assert.ok(paths.includes('/api/cup-rewards'));
@@ -89,6 +91,7 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(paths.includes('/api/admin/settings/business/audits'));
     assert.ok(paths.includes('/api/admin/membership/lookup'));
     assert.ok(!paths.includes('/api/membership'));
+    assert.ok(!paths.includes('/api/me/device-tokens'));
   });
 
   it('Super Admin only documents existing platform endpoints (health today)', () => {

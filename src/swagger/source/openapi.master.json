@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe API",
     "description": "Backend API for Dan Cafe customer mobile app. Customer authentication is phone OTP only. Tenant-scoped auth routes require organization resolution (production: API hostname; local dev: X-Organization-Slug header).",
-    "version": "1.23.0"
+    "version": "1.25.0"
   },
   "servers": [
     {
@@ -63,6 +63,10 @@
     {
       "name": "AdminBranchStock",
       "description": "Per-branch sellable product quantities (ADMIN/MANAGER write; EMPLOYEE read-only)"
+    },
+    {
+      "name": "CustomerDeviceTokens",
+      "description": "Customer FCM device token registration (tenant + Bearer CUSTOMER)"
     },
     {
       "name": "CustomerMembership",
@@ -546,7 +550,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TokenRefreshBody"
+                "$ref": "#/components/schemas/AuthLogoutBody"
               }
             }
           }
@@ -610,7 +614,7 @@
         "tags": ["AdminBranches"],
         "operationId": "listAdminBranches",
         "summary": "List branches for staff management",
-        "description": "ADMIN: all ACTIVE and INACTIVE branches. MANAGER: assigned branches only. EMPLOYEE: forbidden.",
+        "description": "ADMIN: all ACTIVE and INACTIVE branches. MANAGER/EMPLOYEE: assigned branches only.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
         "responses": {
@@ -758,7 +762,7 @@
         "tags": ["AdminBranchProducts"],
         "operationId": "upsertAdminBranchProduct",
         "summary": "Offer, update availability, or remove branch product association",
-        "description": "isOffered=false deletes branch_products row (not master product). isAvailable=false keeps offering but hides from customer menu.",
+        "description": "ADMIN: full offering control (isOffered removes association). MANAGER: may update isAvailable only on products already offered at assigned branches.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/OrganizationSlugHeader" },
@@ -790,7 +794,7 @@
         "tags": ["AdminBranches"],
         "operationId": "updateAdminBranch",
         "summary": "Update branch details and opening hours",
-        "description": "ADMIN: any branch, all mutable fields. MANAGER: assigned branches only; cannot change code, status, or sortOrder.",
+        "description": "ADMIN only. Updates branch details and opening hours.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/OrganizationSlugHeader" },
@@ -1057,6 +1061,51 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["AdminOrders"],
+        "operationId": "deleteAdminOrderById",
+        "summary": "Permanently delete order (organization ADMIN only)",
+        "description": "Removes the order and dependent rows after reversing loyalty and cup-reward ledger effects. Does not trigger socket or push notifications. Historical branch sales reports will no longer include this order.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "orderId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order deleted",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdminOrderDeleteSuccess" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderErrorResponse" }
+              }
+            }
+          },
+          "409": {
+            "description": "Deletion blocked (loyalty or cup reward constraints)",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/OrderErrorResponse" }
@@ -1416,6 +1465,33 @@
         }
       }
     },
+    "/api/admin/reports/branch-sales": {
+      "get": {
+        "tags": ["AdminReports"],
+        "operationId": "getAdminBranchSalesReport",
+        "summary": "Branch sales summary (completed paid orders)",
+        "description": "ADMIN: org-wide or filter by branchId. MANAGER: assigned branches only. EMPLOYEE: forbidden. Sales use COMPLETED + PAID orders by pickupQrConsumedAt; cancelled count uses cancelledAt.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "branchId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "from", "in": "query", "required": true, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "required": true, "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales report",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BranchSalesReportSuccess" }
+              }
+            }
+          },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } } }
+        }
+      }
+    },
     "/api/admin/staff": {
       "get": {
         "tags": ["AdminStaff"],
@@ -1715,6 +1791,202 @@
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/BranchErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/notification-preferences": {
+      "get": {
+        "tags": ["CustomerNotificationPreferences"],
+        "operationId": "getCustomerNotificationPreferences",
+        "summary": "Get notification category preferences",
+        "description": "Returns per-category opt-in state for the authenticated customer. Promotions and general updates default to disabled until opted in.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Preferences",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NotificationPreferencesSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["CustomerNotificationPreferences"],
+        "operationId": "patchCustomerNotificationPreferences",
+        "summary": "Update notification category preferences",
+        "description": "Partial update of notification categories. Enabling promotions records promotionsOptedInAt.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PatchNotificationPreferencesBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated preferences",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NotificationPreferencesSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NotificationErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/device-tokens": {
+      "post": {
+        "tags": ["CustomerDeviceTokens"],
+        "operationId": "registerCustomerDeviceToken",
+        "summary": "Register or update FCM device token",
+        "description": "Registers the authenticated customer's device for push notifications. Uses a stable installationId per physical app install. Token rotation updates the same installation row. FCM tokens are not returned in responses.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RegisterDeviceTokenBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Device token updated (existing installation)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RegisterDeviceTokenSuccess" }
+              }
+            }
+          },
+          "201": {
+            "description": "Device token registered (new installation)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RegisterDeviceTokenSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeviceTokenErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["CustomerDeviceTokens"],
+        "operationId": "revokeCustomerDeviceToken",
+        "summary": "Revoke FCM device token for an installation",
+        "description": "Revokes push delivery for the authenticated customer's installationId. Idempotent when already revoked or unknown.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RevokeDeviceTokenBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revocation applied or already revoked",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RevokeDeviceTokenSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeviceTokenErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
               }
             }
           }
@@ -2327,6 +2599,146 @@
             "type": "string",
             "description": "Opaque refresh token from OTP verify or prior refresh"
           }
+        }
+      },
+      "AuthLogoutBody": {
+        "type": "object",
+        "required": ["refreshToken"],
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token for the session being logged out"
+          },
+          "installationId": {
+            "type": "string",
+            "description": "Optional stable app installation id — when set, revokes the matching FCM device registration for this customer",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      },
+      "RegisterDeviceTokenBody": {
+        "type": "object",
+        "required": ["fcmToken", "installationId", "platform", "locale"],
+        "properties": {
+          "fcmToken": { "type": "string", "minLength": 32, "maxLength": 512 },
+          "installationId": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Stable per-install identifier from the mobile app"
+          },
+          "platform": { "type": "string", "enum": ["android", "ios"] },
+          "appVersion": { "type": "string", "maxLength": 64, "nullable": true },
+          "locale": { "type": "string", "enum": ["en", "ar"] }
+        }
+      },
+      "RegisterDeviceTokenResultPublic": {
+        "type": "object",
+        "required": ["registered", "created", "installationId", "platform", "locale"],
+        "properties": {
+          "registered": { "type": "boolean", "example": true },
+          "created": { "type": "boolean" },
+          "installationId": { "type": "string" },
+          "platform": { "type": "string", "enum": ["android", "ios"] },
+          "locale": { "type": "string", "enum": ["en", "ar"] }
+        }
+      },
+      "RegisterDeviceTokenSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/RegisterDeviceTokenResultPublic" }
+        }
+      },
+      "RevokeDeviceTokenBody": {
+        "type": "object",
+        "required": ["installationId"],
+        "properties": {
+          "installationId": { "type": "string", "minLength": 8, "maxLength": 128 }
+        }
+      },
+      "RevokeDeviceTokenResultPublic": {
+        "type": "object",
+        "required": ["revoked", "alreadyRevoked"],
+        "properties": {
+          "revoked": { "type": "boolean", "example": true },
+          "alreadyRevoked": { "type": "boolean" }
+        }
+      },
+      "RevokeDeviceTokenSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/RevokeDeviceTokenResultPublic" }
+        }
+      },
+      "DeviceTokenErrorResponse": {
+        "type": "object",
+        "required": ["success", "error", "message"],
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": {
+            "type": "string",
+            "enum": ["DEVICE_TOKEN_VALIDATION_ERROR", "DEVICE_TOKEN_REGISTRATION_FORBIDDEN"]
+          },
+          "message": { "type": "string" }
+        }
+      },
+      "NotificationPreferencePublic": {
+        "type": "object",
+        "required": [
+          "orderManagement",
+          "systemAlerts",
+          "loyaltyRewards",
+          "promotions",
+          "generalUpdates",
+          "promotionsOptedInAt"
+        ],
+        "properties": {
+          "orderManagement": { "type": "boolean", "example": true },
+          "systemAlerts": { "type": "boolean", "example": true },
+          "loyaltyRewards": { "type": "boolean", "example": true },
+          "promotions": { "type": "boolean", "example": false },
+          "generalUpdates": { "type": "boolean", "example": false },
+          "promotionsOptedInAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "PatchNotificationPreferencesBody": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "orderManagement": { "type": "boolean" },
+          "systemAlerts": { "type": "boolean" },
+          "loyaltyRewards": { "type": "boolean" },
+          "promotions": { "type": "boolean" },
+          "generalUpdates": { "type": "boolean" }
+        }
+      },
+      "NotificationPreferencesSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/NotificationPreferencePublic" }
+        }
+      },
+      "NotificationErrorResponse": {
+        "type": "object",
+        "required": ["success", "error", "message"],
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": {
+            "type": "string",
+            "enum": [
+              "NOTIFICATION_VALIDATION_ERROR",
+              "NOTIFICATION_TEMPLATE_NOT_FOUND",
+              "NOTIFICATION_PREFERENCE_FORBIDDEN"
+            ]
+          },
+          "message": { "type": "string" }
         }
       },
       "TokenRefreshData": {
@@ -3840,6 +4252,22 @@
           "data": { "$ref": "#/components/schemas/AdminOrderPublic" }
         }
       },
+      "AdminOrderDeleteData": {
+        "type": "object",
+        "required": ["orderId", "orderNumber"],
+        "properties": {
+          "orderId": { "type": "string", "format": "uuid" },
+          "orderNumber": { "type": "string" }
+        }
+      },
+      "AdminOrderDeleteSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/AdminOrderDeleteData" }
+        }
+      },
       "OrderDetailSuccess": {
         "type": "object",
         "required": ["success", "data"],
@@ -3870,6 +4298,39 @@
         "properties": {
           "success": { "type": "boolean", "example": true },
           "data": { "$ref": "#/components/schemas/CustomerOrderListData" }
+        }
+      },
+      "BranchSalesReport": {
+        "type": "object",
+        "required": [
+          "branchId",
+          "from",
+          "to",
+          "completedOrdersCount",
+          "cancelledOrdersCount",
+          "grossSales",
+          "discounts",
+          "netSales",
+          "currencyCode"
+        ],
+        "properties": {
+          "branchId": { "type": "string", "format": "uuid", "nullable": true },
+          "from": { "type": "string", "format": "date-time" },
+          "to": { "type": "string", "format": "date-time" },
+          "completedOrdersCount": { "type": "integer", "minimum": 0 },
+          "cancelledOrdersCount": { "type": "integer", "minimum": 0 },
+          "grossSales": { "type": "string", "example": "1250.00" },
+          "discounts": { "type": "string", "example": "45.00" },
+          "netSales": { "type": "string", "example": "1205.00" },
+          "currencyCode": { "type": "string", "example": "SAR" }
+        }
+      },
+      "BranchSalesReportSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/BranchSalesReport" }
         }
       }
     }

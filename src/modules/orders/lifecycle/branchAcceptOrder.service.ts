@@ -13,9 +13,14 @@ import { parseOrderIdParam } from '../parseOrderId';
 import { appendOrderStatusEvent } from './appendOrderStatusEvent';
 import { ensureBranchAcceptanceDeadline } from './ensureBranchAcceptanceDeadline';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
+import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrderCustomerNotification.service';
+import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 export async function acceptAdminOrder(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   staff: StaffAuthorizationContext;
   orderIdParam: string;
   now?: Date;
@@ -23,7 +28,7 @@ export async function acceptAdminOrder(input: {
   const now = input.now ?? new Date();
   const orderId = parseOrderIdParam(input.orderIdParam);
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     let order = await lockOrderForUpdateById(tx, orderId);
     assertStaffCanAccessOrderBranch(input.staff, order.branchId);
     order = await ensureBranchAcceptanceDeadline(tx, order, now);
@@ -78,7 +83,35 @@ export async function acceptAdminOrder(input: {
       note: 'Branch accepted order',
     });
 
+    await enqueueOrderCustomerNotification({
+      db: tx,
+      customerUserId: order.customerUserId,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      event: ORDER_NOTIFICATION_EVENTS.branchAccepted,
+      now,
+    });
+
     const reloaded = await lockOrderForUpdateById(tx, order.id);
-    return { order: toAdminOrderPublic(reloaded, now), changed: true };
+    return {
+      order: toAdminOrderPublic(reloaded, now),
+      changed: true,
+      socket: {
+        orderId: reloaded.id,
+        branchId: reloaded.branchId,
+        customerUserId: reloaded.customerUserId,
+        event: ORDER_SOCKET_EVENTS.branchAccepted,
+      },
+    };
   });
+
+  if (result.changed && result.socket && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      ...result.socket,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, changed: result.changed };
 }

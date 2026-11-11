@@ -12,6 +12,8 @@ import type { OrderDetailRow } from '../orderDto';
 import { appendOrderStatusEvent } from '../lifecycle/appendOrderStatusEvent';
 import { lockOrderForUpdateById } from '../lifecycle/lockOrderForUpdate';
 import { hashPickupQrToken, normalizePickupQrToken } from './pickupQrToken';
+import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrderCustomerNotification.service';
+import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
 
 export async function completeReadyOrderInTransaction(
   tx: Prisma.TransactionClient,
@@ -101,6 +103,15 @@ export async function completeReadyOrderInTransaction(
     actorUserId: input.staff.userId,
     actorRoleKey: input.staff.roles[0] ?? null,
     note: input.statusNote ?? 'Order picked up',
+  });
+
+  await enqueueOrderCustomerNotification({
+    db: tx,
+    customerUserId: order.customerUserId,
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    event: ORDER_NOTIFICATION_EVENTS.completed,
+    now: input.now,
   });
 
   const reloadedForCompletion = await lockOrderForUpdateById(tx, order.id);

@@ -8,6 +8,7 @@ export type MenuErrorCode =
   | 'PRODUCT_INVALID_DATA'
   | 'PRODUCT_CATEGORY_NOT_FOUND'
   | 'BRANCH_PRODUCT_INVALID_DATA'
+  | 'BRANCH_PRODUCT_FORBIDDEN'
   | 'INTERNAL_ERROR';
 
 export class MenuError extends Error {

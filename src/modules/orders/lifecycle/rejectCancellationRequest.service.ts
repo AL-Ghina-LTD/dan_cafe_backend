@@ -9,9 +9,12 @@ import { appendOrderStatusEvent } from './appendOrderStatusEvent';
 import { assertStaffCanReviewCancellation } from './approveCancellationRequest.service';
 import { ensureBranchAcceptanceDeadline } from './ensureBranchAcceptanceDeadline';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 export async function rejectAdminOrderCancellationRequest(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   staff: StaffAuthorizationContext;
   orderIdParam: string;
   reviewNote?: string | null;
@@ -20,7 +23,7 @@ export async function rejectAdminOrderCancellationRequest(input: {
   const now = input.now ?? new Date();
   const orderId = parseOrderIdParam(input.orderIdParam);
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     let order = await lockOrderForUpdateById(tx, orderId);
     assertStaffCanReviewCancellation(input.staff, order.branchId);
     order = await ensureBranchAcceptanceDeadline(tx, order, now);
@@ -60,6 +63,25 @@ export async function rejectAdminOrderCancellationRequest(input: {
     });
 
     const reloaded = await lockOrderForUpdateById(tx, order.id);
-    return { order: toAdminOrderPublic(reloaded, now), changed: true };
+    return {
+      order: toAdminOrderPublic(reloaded, now),
+      changed: true,
+      socket: {
+        orderId: reloaded.id,
+        branchId: reloaded.branchId,
+        customerUserId: reloaded.customerUserId,
+        event: ORDER_SOCKET_EVENTS.cancellationRejected,
+      },
+    };
   });
+
+  if (result.changed && result.socket && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      ...result.socket,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, changed: result.changed };
 }

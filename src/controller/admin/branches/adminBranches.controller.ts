@@ -7,11 +7,7 @@ import { listAdminBranches } from '../../../modules/branches/admin/listAdminBran
 import { patchBranchStatus } from '../../../modules/branches/admin/patchBranchStatus.service';
 import { updateBranch } from '../../../modules/branches/admin/updateBranch.service';
 import { sendControllerError } from '../../../middleware/error/controllerError';
-import {
-  applyManagerBranchUpdateAuthorization,
-  type CreateBranchPayload,
-  type UpdateBranchPayload,
-} from '../../../schema/branches/branches.schema';
+import type { CreateBranchPayload, UpdateBranchPayload } from '../../../schema/branches/branches.schema';
 
 function requireTenant(req: Request, res: Response): boolean {
   if (!req.tenant) {
@@ -72,12 +68,7 @@ export async function putAdminBranch(req: Request, res: Response): Promise<void>
     const staff = readStaffAuth(req);
     const idParam = req.params.id;
     const branchIdParam = Array.isArray(idParam) ? idParam[0] ?? '' : idParam;
-    const raw = req.body as Record<string, unknown>;
-    const payload = applyManagerBranchUpdateAuthorization(
-      raw,
-      raw as UpdateBranchPayload,
-      staff.isOrganizationAdmin,
-    );
+    const payload = req.body as UpdateBranchPayload;
     const branch = await updateBranch({
       organizationPrisma: req.tenant!.organizationPrisma,
       staff,

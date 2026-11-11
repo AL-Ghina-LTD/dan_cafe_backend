@@ -10,6 +10,7 @@ import { parseOrderIdParam } from '../parseOrderId';
 
 export async function getCustomerOrder(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   customerUserId: string;
   orderIdParam: string;
   now?: Date;
@@ -31,6 +32,7 @@ export async function getCustomerOrder(input: {
 
   const order = await loadOrderDetailWithDeadlineEnforcement({
     organizationPrisma: input.organizationPrisma,
+    organizationId: input.organizationId,
     orderId,
     now,
   });

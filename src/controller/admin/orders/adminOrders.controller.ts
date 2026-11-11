@@ -9,6 +9,7 @@ import { declineAdminOrder } from '../../../modules/orders/lifecycle/branchDecli
 import { approveAdminOrderCancellationRequest } from '../../../modules/orders/lifecycle/approveCancellationRequest.service';
 import { rejectAdminOrderCancellationRequest } from '../../../modules/orders/lifecycle/rejectCancellationRequest.service';
 import { updateAdminOrderFulfillmentStatus } from '../../../modules/orders/lifecycle/updateFulfillmentStatus.service';
+import { deleteAdminOrder } from '../../../modules/orders/admin/deleteAdminOrder.service';
 import { sendControllerError } from '../../../middleware/error/controllerError';
 
 function requireTenant(req: Request, res: Response): boolean {
@@ -74,6 +75,7 @@ export async function getAdminOrderById(req: Request, res: Response): Promise<vo
 
     const order = await getAdminOrder({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       staff,
       orderIdParam: orderId,
     });
@@ -93,6 +95,7 @@ export async function postAdminOrderAccept(req: Request, res: Response): Promise
     const staff = readStaffAuth(req);
     const result = await acceptAdminOrder({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       staff,
       orderIdParam: req.params.orderId as string,
     });
@@ -112,6 +115,7 @@ export async function postAdminOrderDecline(req: Request, res: Response): Promis
     const body = req.body as { reason?: string | null };
     const result = await declineAdminOrder({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       staff,
       orderIdParam: req.params.orderId as string,
       reason: body.reason,
@@ -132,6 +136,7 @@ export async function postAdminOrderCancellationApprove(req: Request, res: Respo
     const body = req.body as { reviewNote?: string | null };
     const result = await approveAdminOrderCancellationRequest({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       staff,
       orderIdParam: req.params.orderId as string,
       reviewNote: body.reviewNote,
@@ -152,6 +157,7 @@ export async function patchAdminOrderFulfillmentStatus(req: Request, res: Respon
     const body = req.body as { status?: string };
     const result = await updateAdminOrderFulfillmentStatus({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       staff,
       orderIdParam: req.params.orderId as string,
       targetStatusRaw: body.status,
@@ -172,6 +178,7 @@ export async function postAdminOrderCancellationReject(req: Request, res: Respon
     const body = req.body as { reviewNote?: string | null };
     const result = await rejectAdminOrderCancellationRequest({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       staff,
       orderIdParam: req.params.orderId as string,
       reviewNote: body.reviewNote,
@@ -179,5 +186,23 @@ export async function postAdminOrderCancellationReject(req: Request, res: Respon
     res.status(200).json({ success: true, data: result.order });
   } catch (error) {
     sendControllerError(error, res, 'postAdminOrderCancellationReject');
+  }
+}
+
+export async function deleteAdminOrderById(req: Request, res: Response): Promise<void> {
+  if (!requireTenant(req, res)) {
+    return;
+  }
+
+  try {
+    const staff = readStaffAuth(req);
+    const result = await deleteAdminOrder({
+      organizationPrisma: req.tenant!.organizationPrisma,
+      staff,
+      orderIdParam: req.params.orderId as string,
+    });
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    sendControllerError(error, res, 'deleteAdminOrderById');
   }
 }

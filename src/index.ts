@@ -1,10 +1,17 @@
 import 'dotenv/config';
 import './types/express';
 import app from './server';
+import { firebaseApp } from './config/firebase';
 import { platformPrisma } from './config/platformDb';
 import { registerGracefulShutdown } from './shutdown';
+import { initializeSocketIo } from './sockets';
+import { startNotificationOutboxWorker } from './modules/notifications/notificationOutboxWorker';
 
 const PORT = Number(process.env.PORT) || 3000;
+
+console.log(
+  `Firebase Admin initialized (project: ${firebaseApp.options.projectId})`,
+);
 
 platformPrisma
   .$connect()
@@ -17,10 +24,12 @@ platformPrisma
 
 const server = app.listen(PORT, '0.0.0.0');
 
+initializeSocketIo(server);
 registerGracefulShutdown(server);
 
 server.on('listening', () => {
   console.log(`Dan Cafe API listening on port ${PORT}`);
+  startNotificationOutboxWorker();
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {

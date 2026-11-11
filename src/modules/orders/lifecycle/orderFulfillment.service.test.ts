@@ -19,6 +19,7 @@ import {
   type LoyaltyMockState,
 } from '../../loyalty/loyaltyTestMock';
 import { BUSINESS_CONFIG_KEYS } from '../../businessConfig/registry';
+import { attachNotificationOutboxMockToTx } from '../../notifications/notificationTestMock';
 import { OrderError } from '../errors';
 import { updateAdminOrderFulfillmentStatus } from './updateFulfillmentStatus.service';
 
@@ -117,6 +118,7 @@ function buildFulfillmentMock(initial: MockOrder, loyaltyInitial?: Partial<Loyal
 
   attachLoyaltyMockToTx(tx, loyaltyState);
   attachCupMockToTx(tx, cupState);
+  attachNotificationOutboxMockToTx(tx);
 
   const prisma = {
     $transaction: async (fn: (inner: typeof tx) => Promise<unknown>) => fn(tx),

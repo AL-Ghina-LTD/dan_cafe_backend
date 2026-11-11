@@ -25,6 +25,10 @@ import { loadCupRewardConfig } from '../../cupRewards/cupRewardConfig';
 import { redeemCupRewardForOrder } from '../../cupRewards/redeemCupRewardForOrder.service';
 import { resolveCupRewardRedemption } from '../../cupRewards/validateCupRewardRedemption';
 import { createPickupQrTokenPair } from '../pickup/pickupQrToken';
+import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrderCustomerNotification.service';
+import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 const orderInclude = {
   items: true,
@@ -34,6 +38,7 @@ const orderInclude = {
 
 export type CreateOrderInput = {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   customerUserId: string;
   idempotencyKey: string;
   branchId: string;
@@ -69,7 +74,7 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
     useCupReward,
   });
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     await assertCustomerSessionUser(tx, input.customerUserId, now);
 
     const existingKey = await tx.orderCreateIdempotencyKey.findUnique({
@@ -299,6 +304,34 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
       });
     }
 
-    return { order: toCustomerOrderPublic(order, now), created: true };
+    await enqueueOrderCustomerNotification({
+      db: tx,
+      customerUserId: order.customerUserId,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      event: ORDER_NOTIFICATION_EVENTS.placed,
+      now,
+    });
+
+    return {
+      order: toCustomerOrderPublic(order, now),
+      created: true,
+      orderId: order.id,
+      branchId: order.branchId,
+      customerUserId: order.customerUserId,
+    };
   });
+
+  if (result.created && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      orderId: result.orderId!,
+      branchId: result.branchId!,
+      customerUserId: result.customerUserId!,
+      event: ORDER_SOCKET_EVENTS.placed,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, created: result.created };
 }

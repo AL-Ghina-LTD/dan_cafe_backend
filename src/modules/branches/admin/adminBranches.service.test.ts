@@ -148,12 +148,20 @@ describe('listAdminBranches', () => {
     });
   });
 
-  it('EMPLOYEE denied', async () => {
-    const prisma = {} as OrganizationPrismaClient;
-    await assert.rejects(
-      () => listAdminBranches({ organizationPrisma: prisma, staff: employeeStaff() }),
-      (error: unknown) => error instanceof AuthError && error.code === 'AUTH_FORBIDDEN',
-    );
+  it('EMPLOYEE sees assigned branches only', async () => {
+    const prisma = {
+      branch: {
+        findMany: async (args: { where: { id?: { in: string[] } } }) => {
+          assert.deepEqual(args.where.id?.in, [BRANCH_ID]);
+          return [];
+        },
+      },
+    } as unknown as OrganizationPrismaClient;
+
+    await listAdminBranches({
+      organizationPrisma: prisma,
+      staff: employeeStaff(),
+    });
   });
 });
 
@@ -223,58 +231,9 @@ describe('createBranch', () => {
 });
 
 describe('updateBranch', () => {
-  it('MANAGER can update assigned branch operational fields', async () => {
-    const updates: Array<Record<string, unknown>> = [];
+  it('MANAGER denied from updating branches', async () => {
     const prisma = {
-      branch: {
-        findUnique: async () => ({ id: BRANCH_ID }),
-        update: async (args: { data: Record<string, unknown> }) => {
-          updates.push(args.data);
-          return {
-            id: BRANCH_ID,
-            code: 'CODE',
-            nameEn: 'Updated',
-            nameAr: 'U',
-            descriptionEn: null,
-            descriptionAr: null,
-            phone: '+966500000000',
-            email: null,
-            addressEn: 'x',
-            addressAr: 'x',
-            cityEn: 'c',
-            cityAr: 'c',
-            latitude: { toNumber: () => 24 },
-            longitude: { toNumber: () => 46 },
-            timezone: 'Asia/Riyadh',
-            status: BranchStatus.ACTIVE,
-            isPickupEnabled: false,
-            sortOrder: 0,
-            openingHours: [],
-          };
-        },
-      },
-      $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
-        fn({
-          branchOpeningHour: {
-            deleteMany: async () => ({ count: 0 }),
-            createMany: async () => ({ count: 1 }),
-          },
-          branch: prisma.branch,
-        }),
-    } as unknown as OrganizationPrismaClient;
-
-    await updateBranch({
-      organizationPrisma: prisma,
-      staff: managerStaff([BRANCH_ID]),
-      branchIdParam: BRANCH_ID,
-      payload: { phone: '+966500000000', isPickupEnabled: false },
-    });
-    assert.equal(updates[0]?.phone, '+966500000000');
-  });
-
-  it('MANAGER denied for unassigned branch', async () => {
-    const prisma = {
-      branch: { findUnique: async () => ({ id: OTHER_BRANCH_ID }) },
+      branch: { findUnique: async () => ({ id: BRANCH_ID }) },
     } as unknown as OrganizationPrismaClient;
 
     await assert.rejects(
@@ -282,10 +241,10 @@ describe('updateBranch', () => {
         updateBranch({
           organizationPrisma: prisma,
           staff: managerStaff([BRANCH_ID]),
-          branchIdParam: OTHER_BRANCH_ID,
-          payload: { phone: '1' },
+          branchIdParam: BRANCH_ID,
+          payload: { phone: '+966500000000' },
         }),
-      (error: unknown) => error instanceof BranchError && error.code === 'BRANCH_FORBIDDEN',
+      (error: unknown) => error instanceof AuthError && error.code === 'AUTH_FORBIDDEN',
     );
   });
 

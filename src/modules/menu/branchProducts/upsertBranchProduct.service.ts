@@ -5,7 +5,10 @@ import { parseBranchIdParam } from '../../branches/parseBranchId';
 import type { StaffAuthorizationContext } from '../../../middleware/authorization/loadStaffAuthorization';
 import { MenuError } from '../errors';
 import { parseMenuIdParam } from '../parseMenuId';
-import { assertCanManageBranchProducts } from './branchProductAccess';
+import {
+  assertCanManageBranchProducts,
+  assertManagerBranchProductAvailabilityChange,
+} from './branchProductAccess';
 import type { UpsertBranchProductPayload } from './branchProductInput';
 import { ensureBranchProductStockRow } from '../../stock/ensureBranchProductStockRow';
 import { toBranchProductAdminItem } from './branchProductDto';
@@ -46,6 +49,36 @@ export async function upsertAdminBranchProduct(input: {
   const existing = await input.organizationPrisma.branchProduct.findUnique({
     where: { branchId_productId: { branchId, productId } },
   });
+
+  assertManagerBranchProductAvailabilityChange({
+    staff: input.staff,
+    payload: input.payload,
+    hasExistingOffering: Boolean(existing),
+  });
+
+  if (!input.staff.isOrganizationAdmin) {
+    if (!existing) {
+      throw new MenuError(
+        'BRANCH_PRODUCT_FORBIDDEN',
+        403,
+        'Only administrators can add or remove branch product offerings',
+      );
+    }
+    const row = await input.organizationPrisma.$transaction(async (tx) => {
+      const branchProduct = await tx.branchProduct.update({
+        where: { branchId_productId: { branchId, productId } },
+        data: {
+          isAvailable: input.payload.isAvailable,
+        },
+        include: {
+          product: { include: productInclude },
+        },
+      });
+      await ensureBranchProductStockRow(tx, branchProduct.id);
+      return branchProduct;
+    });
+    return toBranchProductAdminItem(row.product, { isAvailable: row.isAvailable });
+  }
 
   if (!input.payload.isOffered) {
     if (existing) {

@@ -4,6 +4,8 @@ import type { ObjectSchema } from 'joi';
 import { AuthError } from '../../modules/auth/errors';
 import { BranchError } from '../../modules/branches/errors';
 import { LoyaltyError } from '../../modules/loyalty/errors';
+import { DeviceTokenError } from '../../modules/deviceTokens/errors';
+import { NotificationError } from '../../modules/notifications/errors';
 import { MembershipError } from '../../modules/membership/errors';
 import { MenuError } from '../../modules/menu/errors';
 import { OrderError } from '../../modules/orders/errors';
@@ -21,6 +23,8 @@ function mapDomainError(error: unknown, res: Response): boolean {
   if (
     error instanceof BranchError ||
     error instanceof MenuError ||
+    error instanceof DeviceTokenError ||
+    error instanceof NotificationError ||
     error instanceof MembershipError ||
     error instanceof LoyaltyError ||
     error instanceof StaffError ||

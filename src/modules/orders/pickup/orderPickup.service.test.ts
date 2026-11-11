@@ -154,6 +154,10 @@ function buildPickupMock(initial: Record<string, unknown>) {
         return args.data;
       },
     },
+    notificationOutbox: {
+      findUnique: async () => null,
+      create: async (args: { data: Record<string, unknown> }) => args.data,
+    },
   };
 
   attachLoyaltyMockToTx(tx, loyaltyState);

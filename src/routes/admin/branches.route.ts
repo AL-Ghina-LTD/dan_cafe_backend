@@ -39,10 +39,11 @@ import {
 
 const router = Router();
 
+const requireBranchListReader = requireRoleMiddleware('ADMIN', 'MANAGER', 'EMPLOYEE');
 const requireAdminOrManager = requireRoleMiddleware('ADMIN', 'MANAGER');
 const requireStaffStockReader = requireRoleMiddleware('ADMIN', 'MANAGER', 'EMPLOYEE');
 
-router.get('/', orgAccessJwtMiddleware, requireAdminOrManager, getAdminBranches);
+router.get('/', orgAccessJwtMiddleware, requireBranchListReader, getAdminBranches);
 
 router.post(
   '/',
@@ -108,7 +109,7 @@ router.patch(
 router.put(
   '/:id',
   orgAccessJwtMiddleware,
-  requireAdminOrManager,
+  requireOrganizationAdminMiddleware,
   validateRequest('branch', { body: updateBranchBodySchema }),
   putAdminBranch,
 );

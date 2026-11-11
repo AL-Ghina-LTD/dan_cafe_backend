@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe Customer API",
     "description": "Customer mobile application (Flutter). Phone OTP authentication, branches, and branch menu. Tenant: production API hostname; local dev: X-Organization-Slug header.",
-    "version": "1.23.0"
+    "version": "1.25.0"
   },
   "servers": [
     {
@@ -35,6 +35,10 @@
     {
       "name": "CustomerOrders",
       "description": "Customer pickup orders (tenant + Bearer CUSTOMER)"
+    },
+    {
+      "name": "CustomerDeviceTokens",
+      "description": "Customer FCM device token registration (tenant + Bearer CUSTOMER)"
     },
     {
       "name": "CustomerMembership",
@@ -253,7 +257,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TokenRefreshBody"
+                "$ref": "#/components/schemas/AuthLogoutBody"
               }
             }
           }
@@ -1037,6 +1041,280 @@
         }
       }
     },
+    "/api/me/device-tokens": {
+      "post": {
+        "tags": [
+          "CustomerDeviceTokens"
+        ],
+        "operationId": "registerCustomerDeviceToken",
+        "summary": "Register or update FCM device token",
+        "description": "Registers the authenticated customer's device for push notifications. Uses a stable installationId per physical app install. Token rotation updates the same installation row. FCM tokens are not returned in responses.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceTokenBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Device token updated (existing installation)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDeviceTokenSuccess"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Device token registered (new installation)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDeviceTokenSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "CustomerDeviceTokens"
+        ],
+        "operationId": "revokeCustomerDeviceToken",
+        "summary": "Revoke FCM device token for an installation",
+        "description": "Revokes push delivery for the authenticated customer's installationId. Idempotent when already revoked or unknown.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeDeviceTokenBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revocation applied or already revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeDeviceTokenSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/notification-preferences": {
+      "get": {
+        "tags": [
+          "CustomerNotificationPreferences"
+        ],
+        "operationId": "getCustomerNotificationPreferences",
+        "summary": "Get notification category preferences",
+        "description": "Returns per-category opt-in state for the authenticated customer. Promotions and general updates default to disabled until opted in.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "CustomerNotificationPreferences"
+        ],
+        "operationId": "patchCustomerNotificationPreferences",
+        "summary": "Update notification category preferences",
+        "description": "Partial update of notification categories. Enabling promotions records promotionsOptedInAt.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchNotificationPreferencesBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/membership": {
       "get": {
         "tags": [
@@ -1629,6 +1907,286 @@
           "refreshToken": {
             "type": "string",
             "description": "Opaque refresh token from OTP verify or prior refresh"
+          }
+        }
+      },
+      "AuthLogoutBody": {
+        "type": "object",
+        "required": [
+          "refreshToken"
+        ],
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token for the session being logged out"
+          },
+          "installationId": {
+            "type": "string",
+            "description": "Optional stable app installation id — when set, revokes the matching FCM device registration for this customer",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      },
+      "RegisterDeviceTokenBody": {
+        "type": "object",
+        "required": [
+          "fcmToken",
+          "installationId",
+          "platform",
+          "locale"
+        ],
+        "properties": {
+          "fcmToken": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 512
+          },
+          "installationId": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Stable per-install identifier from the mobile app"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios"
+            ]
+          },
+          "appVersion": {
+            "type": "string",
+            "maxLength": 64,
+            "nullable": true
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ar"
+            ]
+          }
+        }
+      },
+      "RegisterDeviceTokenResultPublic": {
+        "type": "object",
+        "required": [
+          "registered",
+          "created",
+          "installationId",
+          "platform",
+          "locale"
+        ],
+        "properties": {
+          "registered": {
+            "type": "boolean",
+            "example": true
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "installationId": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "android",
+              "ios"
+            ]
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ar"
+            ]
+          }
+        }
+      },
+      "RegisterDeviceTokenSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/RegisterDeviceTokenResultPublic"
+          }
+        }
+      },
+      "RevokeDeviceTokenBody": {
+        "type": "object",
+        "required": [
+          "installationId"
+        ],
+        "properties": {
+          "installationId": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      },
+      "RevokeDeviceTokenResultPublic": {
+        "type": "object",
+        "required": [
+          "revoked",
+          "alreadyRevoked"
+        ],
+        "properties": {
+          "revoked": {
+            "type": "boolean",
+            "example": true
+          },
+          "alreadyRevoked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RevokeDeviceTokenSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/RevokeDeviceTokenResultPublic"
+          }
+        }
+      },
+      "DeviceTokenErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "DEVICE_TOKEN_VALIDATION_ERROR",
+              "DEVICE_TOKEN_REGISTRATION_FORBIDDEN"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "NotificationPreferencePublic": {
+        "type": "object",
+        "required": [
+          "orderManagement",
+          "systemAlerts",
+          "loyaltyRewards",
+          "promotions",
+          "generalUpdates",
+          "promotionsOptedInAt"
+        ],
+        "properties": {
+          "orderManagement": {
+            "type": "boolean",
+            "example": true
+          },
+          "systemAlerts": {
+            "type": "boolean",
+            "example": true
+          },
+          "loyaltyRewards": {
+            "type": "boolean",
+            "example": true
+          },
+          "promotions": {
+            "type": "boolean",
+            "example": false
+          },
+          "generalUpdates": {
+            "type": "boolean",
+            "example": false
+          },
+          "promotionsOptedInAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "PatchNotificationPreferencesBody": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "orderManagement": {
+            "type": "boolean"
+          },
+          "systemAlerts": {
+            "type": "boolean"
+          },
+          "loyaltyRewards": {
+            "type": "boolean"
+          },
+          "promotions": {
+            "type": "boolean"
+          },
+          "generalUpdates": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationPreferencesSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/NotificationPreferencePublic"
+          }
+        }
+      },
+      "NotificationErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "NOTIFICATION_VALIDATION_ERROR",
+              "NOTIFICATION_TEMPLATE_NOT_FOUND",
+              "NOTIFICATION_PREFERENCE_FORBIDDEN"
+            ]
+          },
+          "message": {
+            "type": "string"
           }
         }
       },

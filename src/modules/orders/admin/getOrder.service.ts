@@ -11,6 +11,7 @@ import { assertStaffCanAccessOrderBranch } from './orderAccess';
 
 export async function getAdminOrder(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   staff: StaffAuthorizationContext;
   orderIdParam: string;
   now?: Date;
@@ -20,6 +21,7 @@ export async function getAdminOrder(input: {
 
   const order = await loadOrderDetailWithDeadlineEnforcement({
     organizationPrisma: input.organizationPrisma,
+    organizationId: input.organizationId,
     orderId,
     now,
   });

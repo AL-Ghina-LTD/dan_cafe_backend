@@ -13,6 +13,10 @@ import { appendOrderStatusEvent } from './appendOrderStatusEvent';
 import { ensureBranchAcceptanceDeadline } from './ensureBranchAcceptanceDeadline';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
 import { requiredFromStatusForFulfillmentTarget } from './orderLifecycleRules';
+import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrderCustomerNotification.service';
+import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 const FULFILLMENT_TARGET_STATUSES: ReadonlySet<OrderStatus> = new Set([
   OrderStatus.PREPARING,
@@ -32,6 +36,7 @@ function fulfillmentNote(toStatus: OrderStatus): string {
 
 export async function updateAdminOrderFulfillmentStatus(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   staff: StaffAuthorizationContext;
   orderIdParam: string;
   targetStatusRaw: unknown;
@@ -69,7 +74,7 @@ export async function updateAdminOrderFulfillmentStatus(input: {
     );
   }
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     let order = await lockOrderForUpdateById(tx, orderId);
     assertStaffCanAccessOrderBranch(input.staff, order.branchId);
     order = await ensureBranchAcceptanceDeadline(tx, order, now);
@@ -128,10 +133,42 @@ export async function updateAdminOrderFulfillmentStatus(input: {
       note: fulfillmentNote(targetStatus),
     });
 
+    await enqueueOrderCustomerNotification({
+      db: tx,
+      customerUserId: order.customerUserId,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      event:
+        targetStatus === OrderStatus.PREPARING
+          ? ORDER_NOTIFICATION_EVENTS.preparing
+          : ORDER_NOTIFICATION_EVENTS.ready,
+      now,
+    });
+
     const reloaded = await lockOrderForUpdateById(tx, order.id);
+  const socketEvent =
+      targetStatus === OrderStatus.PREPARING
+        ? ORDER_SOCKET_EVENTS.preparing
+        : ORDER_SOCKET_EVENTS.ready;
     return {
       order: toAdminOrderPublic(reloaded, now),
       changed: true,
+      socket: {
+        orderId: reloaded.id,
+        branchId: reloaded.branchId,
+        customerUserId: reloaded.customerUserId,
+        event: socketEvent,
+      },
     };
   });
+
+  if (result.changed && result.socket && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      ...result.socket,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, changed: result.changed };
 }

@@ -18,7 +18,8 @@ The **BACKEND PROJECT STRUCTURE** tree below is a living inventory — **keep it
 - **Auth:** Organization JWT (15m), refresh rotation, bcrypt staff passwords, OTP (customer)
 - **API contract:** OpenAPI 3 — **three Swagger surfaces** (Customer / ERP / Super Admin); master inventory `src/swagger/source/openapi.master.json`; Flutter codegen uses repo-root **`swagger.json`** (Customer surface, generated via `npm run openapi:sync`)
 - **Docs:** `docs/TECHNICAL_DOCUMENTATION.md` — **required** on every schema/API/security change
-- **Planned (not required in every task):** Redis/queues, Socket.IO — add under dedicated folders when implemented
+- **Real-time:** Socket.IO Phase 1 (`src/sockets/`) — auth, tenant, rooms; order emits Phase 2
+- **Planned:** Redis/queues (including Socket.IO adapter scaling when needed)
 
 ---
 
@@ -358,6 +359,7 @@ dan_cafe_backend/
 │   │   ├── buildSurfaceOpenApi.ts
 │   │   ├── syncOpenApiArtifacts.ts      # npm run openapi:sync
 │   │   └── openApiSurfaces.test.ts
+│   ├── sockets/                          # Socket.IO (auth, rooms, dispatchOrderSocketEvent, orderSocketEvents)
 │   ├── tenant/                           # resolution, registry, middleware
 │   ├── types/express.ts
 │   ├── prisma/                           # (empty — runtime Prisma helpers only)

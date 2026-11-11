@@ -14,9 +14,12 @@ import {
   isWithinDirectCancelWindow,
 } from './orderLifecycleRules';
 import { lockOrderForUpdateById } from './lockOrderForUpdate';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 export async function createCustomerOrderCancellationRequest(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   customerUserId: string;
   orderIdParam: string;
   reason?: string | null;
@@ -25,7 +28,7 @@ export async function createCustomerOrderCancellationRequest(input: {
   const now = input.now ?? new Date();
   const orderId = parseOrderIdParam(input.orderIdParam);
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     await assertCustomerSessionUser(tx, input.customerUserId, now);
 
     let order = await lockOrderForUpdateById(tx, orderId);
@@ -87,6 +90,25 @@ export async function createCustomerOrderCancellationRequest(input: {
     });
 
     const reloaded = await lockOrderForUpdateById(tx, order.id);
-    return { order: toCustomerOrderPublic(reloaded, now), created: true };
+    return {
+      order: toCustomerOrderPublic(reloaded, now),
+      created: true,
+      socket: {
+        orderId: reloaded.id,
+        branchId: reloaded.branchId,
+        customerUserId: reloaded.customerUserId,
+        event: ORDER_SOCKET_EVENTS.cancellationRequested,
+      },
+    };
   });
+
+  if (result.created && result.socket && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      ...result.socket,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, created: result.created };
 }

@@ -12,6 +12,8 @@ import type { LockedOrder } from './lockOrderForUpdate';
 import { restoreOrderStockOnce } from './restoreOrderStockOnce';
 import { restoreCupRewardOnce } from '../../cupRewards/restoreCupRewardOnce.service';
 import { restoreLoyaltyRedemptionOnce } from '../../loyalty/restoreLoyaltyRedemptionOnce.service';
+import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrderCustomerNotification.service';
+import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
 
 /**
  * Lazy timeout: if branch intake deadline passed, finalize TIMED_OUT + CANCELLED and restore stock once.
@@ -60,6 +62,15 @@ export async function ensureBranchAcceptanceDeadline(
     toStatus: OrderStatus.CANCELLED,
     actorRoleKey: ORDER_LIFECYCLE_SYSTEM_ACTOR_ROLE,
     note: 'Branch acceptance window timed out',
+  });
+
+  await enqueueOrderCustomerNotification({
+    db: tx,
+    customerUserId: order.customerUserId,
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    event: ORDER_NOTIFICATION_EVENTS.branchTimeout,
+    now,
   });
 
   const withItems = { ...order, status: OrderStatus.CANCELLED, stockRestoredAt: order.stockRestoredAt };

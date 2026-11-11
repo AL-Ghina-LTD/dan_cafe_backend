@@ -20,6 +20,8 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/branches/{branchId}/products/best-selling': ['customer'],
 
   '/api/membership': ['customer'],
+  '/api/me/device-tokens': ['customer'],
+  '/api/me/notification-preferences': ['customer'],
   '/api/loyalty': ['customer'],
   '/api/loyalty/transactions': ['customer'],
   '/api/cup-rewards': ['customer'],
@@ -65,6 +67,7 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/admin/settings/business': ['erp'],
   '/api/admin/settings/business/audits': ['erp'],
   '/api/admin/membership/lookup': ['erp'],
+  '/api/admin/reports/branch-sales': ['erp'],
 };
 
 export function pathsForSurface(surface: SwaggerSurfaceId): string[] {

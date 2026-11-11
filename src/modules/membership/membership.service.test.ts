@@ -21,7 +21,11 @@ import {
 } from './createCustomerMembership.service';
 import { getCustomerMembershipForUser } from './getCustomerMembership.service';
 import { lookupMembershipByToken } from './lookupMembershipByToken.service';
-import { MEMBERSHIP_TOKEN_PREFIX, generateMembershipToken } from './membershipToken';
+import {
+  MEMBERSHIP_TOKEN_PREFIX,
+  generateMembershipToken,
+  hashMembershipToken,
+} from './membershipToken';
 import { MembershipError } from './errors';
 
 type MembershipRow = {
@@ -236,7 +240,6 @@ describe('membership L3', () => {
 
   it('lookup returns masked phone and no raw token', async () => {
     const token = generateMembershipToken();
-    const { hashMembershipToken } = await import('./membershipToken');
     const prisma = buildMockPrisma({
       users: [
         {

@@ -171,7 +171,8 @@ Structure + HTTP validation cleanup only — **no API contract, database, or bus
 | Auth (current) | **bcryptjs** (password hashing), **jsonwebtoken** (JWT on login) | JWT verification middleware **not wired yet** for protected routes |
 | Containerization | Docker + Compose | API runs migrations on start: `prisma migrate deploy` |
 | API contract | OpenAPI 3 � **`swagger.json`** | Must stay in sync with routes for Flutter |
-| Planned | **Redis** (cache, sessions, rate limits, queues), **Socket.IO** (real-time order/ops) | Not in dependencies yet; documented in `.cursor/rules/dan-cafe-backend.mdc` |
+| Real-time | **Socket.IO** (`socket.io`) | Phase 1 foundation under `src/sockets/` — auth, tenant, rooms; order emits in Phase 2 |
+| Planned | **Redis** (cache, sessions, rate limits, queues, Socket.IO adapter scaling) | Not in dependencies yet |
 
 ### 5.1 Scripts (`package.json`)
 
@@ -418,14 +419,19 @@ If `migrate resolve` does not insert a history row, insert into `_prisma_migrati
 | CustomerOrders | `GET` | `/api/orders/:orderId` | **Required** + Bearer **CUSTOMER** (own orders only) |
 | AdminOrders | `GET` | `/api/admin/orders` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
 | AdminOrders | `GET` | `/api/admin/orders/:orderId` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
+| AdminOrders | `DELETE` | `/api/admin/orders/:orderId` | **Required** + Bearer **ADMIN** only (permanent delete; ledger reversal) |
 | AdminBranchStock | `GET` | `/api/admin/branches/:branchId/stock` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
 | AdminBranchStock | `PUT` | `/api/admin/branches/:branchId/stock/:productId` | **Required** + Bearer **ADMIN/MANAGER** (branch scope) |
 | CustomerOrders | `POST` | `/api/orders/:orderId/cancel` | **Required** + Bearer **CUSTOMER** (own order; ≤3 min) |
 | CustomerOrders | `POST` | `/api/orders/:orderId/cancellation-request` | **Required** + Bearer **CUSTOMER** (own order; after 3 min) |
+| CustomerDeviceTokens | `POST` / `DELETE` | `/api/me/device-tokens` | **Required** + Bearer **CUSTOMER** |
+| CustomerNotificationPreferences | `GET` / `PATCH` | `/api/me/notification-preferences` | **Required** + Bearer **CUSTOMER** |
 | AdminOrders | `POST` | `/api/admin/orders/:orderId/accept` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
 | AdminOrders | `POST` | `/api/admin/orders/:orderId/decline` | **Required** + Bearer **ADMIN/MANAGER/EMPLOYEE** (branch scope) |
 | AdminOrders | `POST` | `/api/admin/orders/:orderId/cancellation-request/approve` | **Required** + Bearer **ADMIN/MANAGER** (branch scope) |
 | AdminOrders | `POST` | `/api/admin/orders/:orderId/cancellation-request/reject` | **Required** + Bearer **ADMIN/MANAGER** (branch scope) |
+
+**Admin order delete (`DELETE /api/admin/orders/:orderId`):** Organization **ADMIN** only (middleware + service). Runs in one DB transaction: row-lock order, reverse loyalty transactions for `sourceOrderId` (wallet adjusted; **409** if balance would go negative), reverse cup-reward transactions and earned grants (**409** if a grant from this order was redeemed elsewhere), clear `cupRewardGrantId`, then hard-delete the order (cascades items, status events, idempotency key, cancellation request). Does **not** emit Socket.IO or FCM. **Limitation:** removes the order from historical branch sales reports; no soft-delete / audit trail row; does not call an external payment refund API (payment is `paymentStatus` on the order record).
 
 See **§26** for staff management behavior, RBAC, and status semantics. See **§29–§31** for orders/stock.
 
@@ -4647,4 +4653,218 @@ Applies **`20261103180000_cup_reward_sar_value`**: creates `cup_reward_grants`, 
 
 ---
 
-*End of master technical documentation (v1.38.0 — C1 cup rewards: fixed SAR value, grant snapshots, FIFO, no product free-item logic).*
+## 39. Customer push notifications — Phase 2 (FCM engine)
+
+> **Status:** **IMPLEMENTED** (2026-11-08, development only)  
+> **OpenAPI:** `v1.25.0` — `GET/PATCH /api/me/notification-preferences`; device tokens remain `POST/DELETE /api/me/device-tokens`  
+> **Migration (not auto-applied):** `20261108120000_notification_outbox_preferences` — apply with `npm run prisma:deploy:organization` when approved  
+> **Phase 3 (not implemented):** order lifecycle hooks that enqueue notifications; no public “send to user” API
+
+### 39.1 Architecture
+
+| Piece | Location | Role |
+|-------|----------|------|
+| Firebase Admin | `src/config/firebase.ts` | Credentials from env only; never logged |
+| FCM adapter | `src/modules/notifications/firebaseFcmMessaging.adapter.ts` | `sendEach` batch; invalid token codes → revoke row; logs token **fingerprints** only |
+| FCM payload | `fcmSendPayload.ts` | Same Android config for every event: `priority: high`, `android.notification.channelId=dan_cafe_order_updates_v2`, `sound=default`, `visibility=public` |
+| Port | `src/modules/notifications/fcmMessaging.port.ts` | Injectable for tests |
+| Enqueue | `enqueueCustomerNotification.service.ts` | Idempotent `idempotencyKey` → `notification_outbox` |
+| Delivery | `processNotificationOutboxItem.service.ts` | Preference gate → active devices → FCM data payload (all string values: `type`, `event`, `entityType`, optional `orderId`) |
+| Worker | `notificationOutboxWorker.ts` | Poll per org DB; `FOR UPDATE SKIP LOCKED`; stale lock recovery; env `NOTIFICATION_OUTBOX_WORKER_ENABLED` (default on except `NODE_ENV=test`) |
+| Customer prefs API | `/api/me/notification-preferences` | **CUSTOMER** + tenant Bearer |
+| Phase 3 export | `src/utils/notifications.ts` | `enqueueCustomerNotification` for internal callers |
+
+**Categories (DB + code):** `order_management`, `system_alerts`, `loyalty_rewards` (default **on**); `promotions`, `general_updates` (default **off** until opted in). Promotions opt-in sets `promotions_opted_in_at`.
+
+**Outbox statuses:** `PENDING` → `PROCESSING` → `SENT` | `PARTIAL` | `FAILED` | `SKIPPED_PREFERENCE` | `SKIPPED_NO_DEVICES`. Retries use exponential backoff (`notificationBackoff.ts`). **`SKIPPED_NO_DEVICES` is not immediate:** when no active device token exists (e.g. FCM register still in flight after login), the row stays `PENDING` with backoff for up to 16 attempts, then terminal `SKIPPED_NO_DEVICES`. **Not** exactly-once FCM delivery.
+
+**Security:** Raw FCM tokens and Firebase private keys never appear in API responses or logs. Invalid tokens revoked via `customer_device_tokens.revoked_at`.
+
+**Device tokens (re-login):** `POST /api/me/device-tokens` on an existing `(customer_user_id, installation_id)` row clears `revoked_at` (same FCM token or rotation). The client must call register after every login — not only the first — because logout sets `revoked_at` and the worker only delivers to `revoked_at IS NULL` devices.
+
+**RBAC:** Notification preference routes require **CUSTOMER** role (same as device tokens). Staff/ERP have no Phase 2 notification APIs.
+
+### 39.2 Environment
+
+| Variable | Purpose |
+|----------|---------|
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Firebase Admin (existing) |
+| `NOTIFICATION_OUTBOX_WORKER_ENABLED` | `true`/`1` to run worker (default on when not testing) |
+| `NOTIFICATION_OUTBOX_POLL_INTERVAL_MS` | Default `5000` |
+| `NOTIFICATION_OUTBOX_BATCH_SIZE` | Default `10` (max 50) |
+| `NOTIFICATION_OUTBOX_LOCK_STALE_MS` | Default `120000` |
+
+### 39.3 Tests
+
+`src/modules/notifications/notificationEngine.test.ts` — mock `FcmMessagingPort`; covers enqueue dedup, multi-device EN/AR, preference blocks, invalid token cleanup, partial failure, backoff, worker claim/recovery, tenant isolation.
+
+---
+
+## 40. Order status push notifications — Phase 3
+
+> **Status:** **IMPLEMENTED** (2026-11-08, development only)  
+> **Scope:** Internal hooks only — no new public HTTP APIs  
+> **Delivery:** Same Phase 2 outbox + worker (async FCM; never inside DB transactions)
+
+### 40.1 Event mapping
+
+| FCM `event` | When enqueued | Idempotency key |
+|-------------|---------------|-----------------|
+| `order.placed` | New order committed (`created: true`) | `order:{orderId}:order.placed` |
+| `order.branch_accepted` | Branch accept changes intake to ACCEPTED | `…:order.branch_accepted` |
+| `order.branch_declined` | Branch decline (not `order.cancelled`) | `…:order.branch_declined` |
+| `order.branch_timeout` | Lazy deadline finalization in `ensureBranchAcceptanceDeadline` | `…:order.branch_timeout` |
+| `order.preparing` | Fulfillment → `PREPARING` | `…:order.preparing` |
+| `order.ready` | Fulfillment → `READY` | `…:order.ready` |
+| `order.completed` | Pickup confirm → `COMPLETED` | `…:order.completed` |
+| `order.cancelled` | Customer direct cancel or approved cancellation request | `…:order.cancelled` |
+
+**Not notified:** cancellation request create/reject (pending review), idempotent retries (`changed: false`), failed transitions.
+
+All payloads: `type: order_management`, `entityType: order`, `orderId` string, bilingual copy with `orderNumber`.
+
+**Recipient:** `customerUserId` from the locked order row only (never from the client).
+
+**Transaction:** Enqueue runs in the **same organization Prisma transaction** as the successful order mutation (outbox insert only). FCM send remains in the worker.
+
+**Failures:** `enqueueOrderCustomerNotification` propagates enqueue errors so the surrounding order transaction rolls back (no silent missing outbox). Order lifecycle hooks call it inside the same Prisma transaction as the order mutation.
+
+**Cancellation push:** `order.cancelled` is enqueued only on **direct cancel** (`POST …/cancel`) or **staff-approved** cancellation request — not when the customer merely **submits** a cancellation request (order stays active until ERP approves).
+
+### 40.2 Code entry points
+
+- `src/modules/notifications/enqueueOrderCustomerNotification.service.ts`
+- `src/modules/notifications/orderNotificationEvents.ts`
+- Hooks in `createOrder.service.ts`, `branchAcceptOrder.service.ts`, `branchDeclineOrder.service.ts`, `updateFulfillmentStatus.service.ts`, `customerDirectCancelOrder.service.ts`, `approveCancellationRequest.service.ts`, `ensureBranchAcceptanceDeadline.ts`, `completeReadyOrder.service.ts`
+
+### 40.3 Tests
+
+`src/modules/orders/lifecycle/orderCustomerNotifications.test.ts` — templates, idempotency, lifecycle enqueue behavior.
+
+---
+
+## 41. Socket.IO — Phase 1 foundation (IMPLEMENTED)
+
+> **Status:** **IMPLEMENTED** (2026-11-08, development only)  
+> **Scope:** Secure connection layer only — **no** order lifecycle broadcasts yet  
+> **OpenAPI:** WebSocket events are **not** REST endpoints; documented here only
+
+### 41.1 Architecture
+
+| File | Role |
+|------|------|
+| `src/sockets/index.ts` | Attach Socket.IO to the existing Node HTTP server (idempotent); connection middleware; graceful `closeSocketIo()` |
+| `socketHandshake.ts` | Read Bearer token + org slug hints from handshake (never log tokens) |
+| `socketOrganization.ts` | Reuse `resolveTenant` + JWT tenant binding (`AUTH_ACCESS_TENANT_MISMATCH`) |
+| `socketAuth.ts` | `verifyOrgAccessToken`; DB session validation via `resolveSocketPrincipal` (staff or customer) |
+| `socketRooms.ts` | Server-side room names + branch scope from DB (`assertBranchAccess` rules) |
+| `socketConnection.ts` | Join authorized rooms only; disconnect client attempts to `join` / `join_room` |
+| `socketEvents.ts` | Typed future contracts (`order.placed`, …) — **not emitted** in Phase 1 |
+| `socketTypes.ts` | `AuthenticatedSocketData` on `socket.data` |
+
+**Server integration:** `src/index.ts` calls `initializeSocketIo(server)` after `app.listen`. `src/shutdown.ts` calls `closeSocketIo()` before HTTP `server.close()`.
+
+**No Redis:** single-node in-memory adapter (Phase 2+ scaling uses Redis adapter when needed).
+
+### 41.2 Client connection (handshake)
+
+| Surface | Auth |
+|---------|------|
+| ERP staff | Same organization access JWT as REST (`ADMIN` / `MANAGER` / `EMPLOYEE`) |
+| Flutter customer | Same organization access JWT as REST (`CUSTOMER`) |
+
+**Credentials (never trust client-supplied userId / branchId / organizationId):**
+
+- **Token:** `handshake.auth.token` or `Authorization: Bearer …` header (org access JWT only — refresh tokens rejected as invalid JWT).
+- **Tenant (dev):** `handshake.auth.organizationSlug` or `X-Organization-Slug: dan-cafe` (same rules as HTTP; production uses API hostname).
+
+**CORS:** Socket.IO uses `createCorsOptions()` — same allowed origins/headers as Express (`CORS_ALLOWED_ORIGINS`, built-in ERP/mobile dev origins).
+
+### 41.3 Authorized rooms (server-assigned)
+
+| Principal | Rooms joined |
+|-----------|----------------|
+| Customer | `org:{organizationId}:customer:{customerUserId}` |
+| Staff | `org:{organizationId}:branch:{branchId}` for each authorized branch (`ADMIN` → all `ACTIVE` branches; `MANAGER`/`EMPLOYEE` → `staff_branch_assignments` only) |
+
+Clients **cannot** subscribe to arbitrary rooms. Unauthorized `join` / `join_room` events disconnect the socket.
+
+### 41.4 Order event contracts (Phase 2 — EMIT)
+
+**Emitter:** `src/sockets/dispatchOrderSocketEvent.ts` (via `emitOrderSocketAfterCommit` in `src/modules/orders/orderSocketAfterCommit.ts`).
+
+**Delivery:** **After** the order Prisma transaction commits (same success gates as FCM hooks — `created` / `changed` only). Socket failures do not roll back orders.
+
+**Socket.IO event name** equals payload `event` (e.g. listen for `order.placed`).
+
+**Payload (branch + customer receive identical JSON):**
+
+| Field | Description |
+|-------|-------------|
+| `eventId` | Stable dedup key `order:{orderId}:{event}` (matches FCM idempotency pattern) |
+| `event` | Event name (see table below) |
+| `orderId` | Order UUID |
+| `organizationId` | Resolved tenant id (from `req.tenant`, never client input) |
+| `branchId` | From locked order row |
+| `occurredAt` | ISO-8601 timestamp |
+
+**Events emitted:**
+
+| `event` | Order transition | FCM parity |
+|---------|------------------|------------|
+| `order.placed` | New order commit (`created: true`) | Yes |
+| `order.branch_accepted` | Branch accept | Yes |
+| `order.branch_declined` | Branch decline | Yes |
+| `order.branch_timeout` | Lazy deadline finalization (`loadOrderDetailWithDeadlineEnforcement`) | Yes |
+| `order.preparing` / `order.ready` | Fulfillment patch | Yes |
+| `order.completed` | Pickup confirm | Yes |
+| `order.cancelled` | Direct cancel or approved cancellation | Yes |
+| `order.cancellation_requested` | Customer cancellation request created | No FCM (ERP sync) |
+| `order.cancellation_rejected` | Staff rejects pending request | No FCM |
+
+**Rooms:** each emission targets `org:{organizationId}:branch:{branchId}` and `org:{organizationId}:customer:{customerUserId}` once (no global broadcast).
+
+**Reconnection:** clients must refresh order state via REST; Socket.IO is best-effort with no durable replay.
+
+### 41.5 Environment
+
+No new required variables. Reuses:
+
+| Variable | Purpose |
+|----------|---------|
+| `ORG_JWT_SECRET`, `ORG_JWT_ISSUER`, `ORG_JWT_AUDIENCE` | Access token verification |
+| `X-Organization-Slug` / hostname tenant rules | Same as REST (`TENANT_RESOLVER_MODE`, `NODE_ENV`) |
+| `CORS_ALLOWED_ORIGINS` | Socket.IO CORS parity with Express |
+
+### 41.6 Security notes & limitations
+
+- Unauthenticated or wrong-tenant handshakes fail before `connection`.
+- JWT roles are informational; staff branch scope and customer/staff principal type come from **DB** on connect.
+- Logs include user id, org slug, principal kind, and room **count** — never tokens.
+- **Single instance:** no cross-process fan-out until Redis adapter (Phase 2+).
+- **No rate limiting** on socket handshake yet (future hardening).
+
+### 41.7 Tests
+
+`src/sockets/sockets.integration.test.ts`, `socketRooms.test.ts`, `socketAuth.test.ts` — staff/customer connect, auth failures, tenant mismatch, room isolation, multi-connection, init/shutdown.
+
+### 41.8 Phase 5 — final audit (2026-11-09)
+
+| Area | Result | Notes |
+|------|--------|-------|
+| JWT + tenant handshake | **PASS** | Missing/invalid/expired/wrong-audience/cross-org tokens rejected before `connection` |
+| Room isolation | **PASS** | Staff → authorized branch rooms only; customers → own customer room only; no cross-principal rooms |
+| Post-commit emits | **PASS** | All lifecycle services call `emitOrderSocketAfterCommit` only after successful Prisma `$transaction` + `created`/`changed` gates |
+| Failed / rolled-back txs | **PASS** | No in-transaction emits; aborted txs return before socket hook |
+| Payload / idempotency | **PASS** | Stable `eventId` `order:{orderId}:{event}`; clients dedupe |
+| Connection state recovery | **PASS** | Server `connectionStateRecovery` enabled (2 min window); clients still refresh via REST |
+| Shutdown | **PASS** | `closeSocketIo()` on process shutdown; idempotent `initializeSocketIo` |
+| Security logging | **PASS** | Handshake helper never logs tokens |
+| Multi-instance | **LIMITATION** | No Redis adapter — horizontal scale needs sticky sessions or Socket.IO Redis adapter |
+| Automated verification | **PASS** | `npm test` 411 passed; `npm run build` OK |
+
+**Production:** Same JWT/CORS/tenant env as REST; WSS behind TLS; single instance or sticky sessions until Redis adapter.
+
+---
+
+*End of master technical documentation (v1.42.1 — Socket.IO Phase 5 final audit).*

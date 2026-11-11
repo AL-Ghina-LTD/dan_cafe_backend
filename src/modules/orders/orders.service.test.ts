@@ -6,6 +6,7 @@ import { BranchStatus, OrderStatus, OrganizationUserStatus } from '@prisma/clien
 import { AuthError } from '../auth/errors';
 import { getAdminOrder } from './admin/getOrder.service';
 import { listAdminOrders } from './admin/listOrders.service';
+import { attachNotificationOutboxMockToTx } from '../notifications/notificationTestMock';
 import { createCustomerOrder } from './customer/createOrder.service';
 import { getCustomerOrder } from './customer/getOrder.service';
 import { listCustomerOrders } from './customer/listOrders.service';
@@ -388,6 +389,7 @@ function buildMockPrisma(
 
   attachLoyaltyMockToTx(tx, loyaltyState);
   attachCupMockToTx(tx, cupState);
+  attachNotificationOutboxMockToTx(tx);
 
   const prisma = {
     $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),

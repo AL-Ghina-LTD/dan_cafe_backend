@@ -68,9 +68,100 @@ model OrganizationUser {
   cupRewardAccount               CustomerCupRewardAccount?
   cupRewardTransactions          CupRewardTransaction[] @relation("CustomerCupRewardTransactions")
   cupRewardGrants                CupRewardGrant[]       @relation("CustomerCupRewardGrants")
+  customerDeviceTokens           CustomerDeviceToken[]  @relation("CustomerDeviceTokens")
+  notificationPreference         CustomerNotificationPreference?
+  notificationOutbox             NotificationOutbox[]   @relation("CustomerNotificationOutbox")
 
   @@index([status])
   @@map("users")
+}
+
+enum CustomerDevicePlatform {
+  ANDROID
+  IOS
+}
+
+enum CustomerDeviceLocale {
+  EN
+  AR
+}
+
+model CustomerDeviceToken {
+  id             String               @id @default(uuid()) @db.Uuid
+  customerUserId String               @map("customer_user_id") @db.Uuid
+  fcmToken       String               @map("fcm_token") @db.VarChar(512)
+  installationId String               @map("installation_id") @db.VarChar(128)
+  platform       CustomerDevicePlatform
+  appVersion     String?              @map("app_version") @db.VarChar(64)
+  locale         CustomerDeviceLocale
+  lastSeenAt     DateTime             @map("last_seen_at") @db.Timestamptz(3)
+  revokedAt      DateTime?            @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation("CustomerDeviceTokens", fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([customerUserId, installationId])
+  @@index([customerUserId, revokedAt])
+  @@map("customer_device_tokens")
+}
+
+enum NotificationOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  PARTIAL
+  FAILED
+  SKIPPED_PREFERENCE
+  SKIPPED_NO_DEVICES
+}
+
+model CustomerNotificationPreference {
+  customerUserId          String    @id @map("customer_user_id") @db.Uuid
+  orderManagementEnabled  Boolean   @default(true) @map("order_management_enabled")
+  systemAlertsEnabled     Boolean   @default(true) @map("system_alerts_enabled")
+  loyaltyRewardsEnabled   Boolean   @default(true) @map("loyalty_rewards_enabled")
+  promotionsEnabled       Boolean   @default(false) @map("promotions_enabled")
+  generalUpdatesEnabled   Boolean   @default(false) @map("general_updates_enabled")
+  promotionsOptedInAt     DateTime? @map("promotions_opted_in_at") @db.Timestamptz(3)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation(fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@map("customer_notification_preferences")
+}
+
+model NotificationOutbox {
+  id               String                   @id @default(uuid()) @db.Uuid
+  idempotencyKey   String                   @unique @map("idempotency_key") @db.VarChar(191)
+  customerUserId   String                   @map("customer_user_id") @db.Uuid
+  category         String                   @db.VarChar(64)
+  event            String                   @db.VarChar(64)
+  entityType       String                   @map("entity_type") @db.VarChar(64)
+  entityId         String?                  @map("entity_id") @db.VarChar(64)
+  orderId          String?                  @map("order_id") @db.Uuid
+  titleEn          String                   @map("title_en") @db.VarChar(255)
+  titleAr          String                   @map("title_ar") @db.VarChar(255)
+  bodyEn           String                   @map("body_en") @db.Text
+  bodyAr           String                   @map("body_ar") @db.Text
+  status           NotificationOutboxStatus @default(PENDING)
+  attemptCount     Int                      @default(0) @map("attempt_count") @db.SmallInt
+  nextAttemptAt    DateTime                 @map("next_attempt_at") @db.Timestamptz(3)
+  lockedAt         DateTime?                @map("locked_at") @db.Timestamptz(3)
+  lockedBy         String?                  @map("locked_by") @db.VarChar(64)
+  lastError        String?                  @map("last_error") @db.Text
+  sentAt           DateTime?                @map("sent_at") @db.Timestamptz(3)
+  devicesAttempted Int                      @default(0) @map("devices_attempted") @db.SmallInt
+  devicesSucceeded Int                      @default(0) @map("devices_succeeded") @db.SmallInt
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation("CustomerNotificationOutbox", fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([customerUserId, createdAt(sort: Desc)])
+  @@map("notification_outbox")
 }
 
 model Role {

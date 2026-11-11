@@ -174,6 +174,63 @@ describe('upsertAdminBranchProduct', () => {
     );
   });
 
+  it('MANAGER can toggle availability only', async () => {
+    const prisma = {
+      branch: { findUnique: async () => ({ id: BRANCH_ID }) },
+      product: {
+        findUnique: async () => productRow,
+      },
+      branchProduct: {
+        findUnique: async () => ({ branchId: BRANCH_ID, productId: PRODUCT_ID, isAvailable: true }),
+      },
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          branchProduct: {
+            update: async () => ({
+              id: 'bp-id',
+              isAvailable: false,
+              product: productRow,
+            }),
+          },
+          branchProductStock: {
+            upsert: async () => ({}),
+          },
+        }),
+    } as unknown as OrganizationPrismaClient;
+
+    const item = await upsertAdminBranchProduct({
+      organizationPrisma: prisma,
+      staff: managerStaff([BRANCH_ID]),
+      branchIdParam: BRANCH_ID,
+      productIdParam: PRODUCT_ID,
+      payload: { isOffered: true, isAvailable: false },
+    });
+    assert.equal(item.isAvailable, false);
+    assert.equal(item.isOffered, true);
+  });
+
+  it('MANAGER cannot remove offering', async () => {
+    const prisma = {
+      branch: { findUnique: async () => ({ id: BRANCH_ID }) },
+      product: { findUnique: async () => productRow },
+      branchProduct: {
+        findUnique: async () => ({ branchId: BRANCH_ID, productId: PRODUCT_ID }),
+      },
+    } as unknown as OrganizationPrismaClient;
+
+    await assert.rejects(
+      () =>
+        upsertAdminBranchProduct({
+          organizationPrisma: prisma,
+          staff: managerStaff([BRANCH_ID]),
+          branchIdParam: BRANCH_ID,
+          productIdParam: PRODUCT_ID,
+          payload: { isOffered: false, isAvailable: false },
+        }),
+      (e: unknown) => e instanceof MenuError && e.code === 'BRANCH_PRODUCT_FORBIDDEN',
+    );
+  });
+
   it('removes offering when isOffered false', async () => {
     let deleted = false;
     const prisma = {
@@ -192,7 +249,7 @@ describe('upsertAdminBranchProduct', () => {
 
     const item = await upsertAdminBranchProduct({
       organizationPrisma: prisma,
-      staff: managerStaff([BRANCH_ID]),
+      staff: adminStaff(),
       branchIdParam: BRANCH_ID,
       productIdParam: PRODUCT_ID,
       payload: { isOffered: false, isAvailable: false },

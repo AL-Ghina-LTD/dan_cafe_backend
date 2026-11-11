@@ -4,6 +4,8 @@ import { BusinessConfigError, type BusinessConfigErrorCode } from '../../modules
 import { AuthError, type AuthErrorCode } from '../../modules/auth/errors';
 import { BranchError, type BranchErrorCode } from '../../modules/branches/errors';
 import { LoyaltyError, type LoyaltyErrorCode } from '../../modules/loyalty/errors';
+import { DeviceTokenError, type DeviceTokenErrorCode } from '../../modules/deviceTokens/errors';
+import { NotificationError, type NotificationErrorCode } from '../../modules/notifications/errors';
 import { MembershipError, type MembershipErrorCode } from '../../modules/membership/errors';
 import { MenuError, type MenuErrorCode } from '../../modules/menu/errors';
 import { OrderError, type OrderErrorCode } from '../../modules/orders/errors';
@@ -16,6 +18,8 @@ export type ValidationDomain =
   | 'businessConfig'
   | 'menu'
   | 'membership'
+  | 'deviceTokens'
+  | 'notificationPreferences'
   | 'loyalty'
   | 'orders'
   | 'staff'
@@ -102,6 +106,26 @@ export function throwFromJoiError(
     );
   }
 
+  if (domain === 'deviceTokens') {
+    throw new DeviceTokenError(
+      ((detail.context?.deviceTokenCode as DeviceTokenErrorCode | undefined) ??
+        (defaultCode as DeviceTokenErrorCode | undefined) ??
+        'DEVICE_TOKEN_VALIDATION_ERROR') as DeviceTokenErrorCode,
+      400,
+      message,
+    );
+  }
+
+  if (domain === 'notificationPreferences') {
+    throw new NotificationError(
+      ((detail.context?.notificationCode as NotificationErrorCode | undefined) ??
+        (defaultCode as NotificationErrorCode | undefined) ??
+        'NOTIFICATION_VALIDATION_ERROR') as NotificationErrorCode,
+      400,
+      message,
+    );
+  }
+
   if (domain === 'loyalty') {
     throw new LoyaltyError(
       ((detail.context?.loyaltyCode as LoyaltyErrorCode | undefined) ??
@@ -159,6 +183,16 @@ function throwGeneric(domain: ValidationDomain, code: string, message: string): 
   }
   if (domain === 'membership') {
     throw new MembershipError(code as MembershipErrorCode, 400, message);
+  }
+  if (domain === 'deviceTokens') {
+    throw new DeviceTokenError(code as DeviceTokenErrorCode, 400, message);
+  }
+  if (domain === 'notificationPreferences') {
+    throw new NotificationError(
+      (code as NotificationErrorCode) ?? 'NOTIFICATION_VALIDATION_ERROR',
+      400,
+      message,
+    );
   }
   if (domain === 'loyalty') {
     throw new LoyaltyError(code as LoyaltyErrorCode, 400, message);

@@ -13,6 +13,7 @@ import {
   customerOtpRequestBodySchema,
   customerOtpVerifyBodySchema,
 } from '../schema/auth/customerAuth.schema';
+import { authLogoutBodySchema } from '../schema/auth/logout.schema';
 import { staffLoginBodySchema } from '../schema/auth/staffAuth.schema';
 
 const router = Router();
@@ -35,6 +36,11 @@ router.post(
 router.post('/token/refresh', postTokenRefresh);
 router.get('/me', orgAccessJwtMiddleware, getAuthMe);
 router.get('/staff/me', orgAccessJwtMiddleware, getStaffAuthMe);
-router.post('/logout', orgAccessJwtMiddleware, postAuthLogout);
+router.post(
+  '/logout',
+  orgAccessJwtMiddleware,
+  validateRequest('auth', { body: authLogoutBodySchema }),
+  postAuthLogout,
+);
 
 export default router;

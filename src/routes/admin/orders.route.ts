@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import {
+  deleteAdminOrderById,
   getAdminOrderById,
   getAdminOrders,
   postAdminOrderAccept,
@@ -27,6 +28,7 @@ const router = Router();
 const requireStaffOrderReader = requireRoleMiddleware('ADMIN', 'MANAGER', 'EMPLOYEE');
 const requireStaffBranchResponder = requireRoleMiddleware('ADMIN', 'MANAGER', 'EMPLOYEE');
 const requireStaffCancellationReviewer = requireRoleMiddleware('ADMIN', 'MANAGER');
+const requireOrganizationAdmin = requireRoleMiddleware('ADMIN');
 
 router.get(
   '/',
@@ -42,6 +44,14 @@ router.get(
   requireStaffOrderReader,
   validateRequest('orders', { params: orderIdParamSchema }),
   getAdminOrderById,
+);
+
+router.delete(
+  '/:orderId',
+  orgAccessJwtMiddleware,
+  requireOrganizationAdmin,
+  validateRequest('orders', { params: orderIdParamSchema }),
+  deleteAdminOrderById,
 );
 
 router.post(

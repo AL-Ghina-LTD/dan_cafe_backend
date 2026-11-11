@@ -7,10 +7,13 @@ import {
   adminProductsRoutes,
   adminStaffRoutes,
   adminMembershipRoutes,
+  adminReportsRoutes,
   adminSettingsRoutes,
   authRoutes,
   branchesRoutes,
   customerMembershipRoutes,
+  customerDeviceTokensRoutes,
+  customerNotificationPreferencesRoutes,
   customerLoyaltyRoutes,
   customerCupRewardsRoutes,
   customerOrdersRoutes,
@@ -43,6 +46,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/branches', branchesRoutes);
 app.use('/api/orders', customerOrdersRoutes);
 app.use('/api/membership', customerMembershipRoutes);
+app.use('/api/me/device-tokens', customerDeviceTokensRoutes);
+app.use('/api/me/notification-preferences', customerNotificationPreferencesRoutes);
 app.use('/api/loyalty', customerLoyaltyRoutes);
 app.use('/api/cup-rewards', customerCupRewardsRoutes);
 app.use('/api/admin/branches', adminBranchesRoutes);
@@ -52,6 +57,7 @@ app.use('/api/admin/products', adminProductsRoutes);
 app.use('/api/admin/staff', adminStaffRoutes);
 app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/membership', adminMembershipRoutes);
+app.use('/api/admin/reports', adminReportsRoutes);
 app.use(tenantResolutionErrorHandler);
 
 export default app;

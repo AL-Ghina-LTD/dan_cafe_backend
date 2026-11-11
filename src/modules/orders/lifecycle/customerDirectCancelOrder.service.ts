@@ -12,9 +12,14 @@ import { lockOrderForUpdateById } from './lockOrderForUpdate';
 import { restoreOrderStockOnce } from './restoreOrderStockOnce';
 import { restoreCupRewardOnce } from '../../cupRewards/restoreCupRewardOnce.service';
 import { restoreLoyaltyRedemptionOnce } from '../../loyalty/restoreLoyaltyRedemptionOnce.service';
+import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrderCustomerNotification.service';
+import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 export async function cancelCustomerOrderDirect(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   customerUserId: string;
   orderIdParam: string;
   reason?: string | null;
@@ -24,7 +29,7 @@ export async function cancelCustomerOrderDirect(input: {
   const orderId = parseOrderIdParam(input.orderIdParam);
   const reason = input.reason?.trim() || 'Customer cancelled within direct cancellation window';
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     await assertCustomerSessionUser(tx, input.customerUserId, now);
 
     let order = await lockOrderForUpdateById(tx, orderId);
@@ -79,12 +84,40 @@ export async function cancelCustomerOrderDirect(input: {
       note: reason,
     });
 
+    await enqueueOrderCustomerNotification({
+      db: tx,
+      customerUserId: order.customerUserId,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      event: ORDER_NOTIFICATION_EVENTS.cancelled,
+      now,
+    });
+
     const reloaded = await lockOrderForUpdateById(tx, order.id);
     await restoreOrderStockOnce(tx, reloaded, now);
     await restoreLoyaltyRedemptionOnce(tx, reloaded, now);
     await restoreCupRewardOnce(tx, reloaded, now);
 
     const finalOrder = await lockOrderForUpdateById(tx, order.id);
-    return { order: toCustomerOrderPublic(finalOrder, now), changed: true };
+    return {
+      order: toCustomerOrderPublic(finalOrder, now),
+      changed: true,
+      socket: {
+        orderId: finalOrder.id,
+        branchId: finalOrder.branchId,
+        customerUserId: finalOrder.customerUserId,
+        event: ORDER_SOCKET_EVENTS.cancelled,
+      },
+    };
   });
+
+  if (result.changed && result.socket && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      ...result.socket,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, changed: result.changed };
 }

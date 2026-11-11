@@ -7,9 +7,12 @@ import { parseOrderIdParam } from '../parseOrderId';
 import { lockOrderForUpdateById } from '../lifecycle/lockOrderForUpdate';
 import { ensureBranchAcceptanceDeadline } from '../lifecycle/ensureBranchAcceptanceDeadline';
 import { completeReadyOrderInTransaction } from './completeReadyOrder.service';
+import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
+import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 
 export async function confirmAdminOrderPickup(input: {
   organizationPrisma: OrganizationPrismaClient;
+  organizationId?: string;
   staff: StaffAuthorizationContext;
   orderIdParam: string;
   pickupQrTokenRaw?: unknown;
@@ -18,7 +21,7 @@ export async function confirmAdminOrderPickup(input: {
   const now = input.now ?? new Date();
   const orderId = parseOrderIdParam(input.orderIdParam);
 
-  return input.organizationPrisma.$transaction(async (tx) => {
+  const result = await input.organizationPrisma.$transaction(async (tx) => {
     let order = await lockOrderForUpdateById(tx, orderId);
     assertStaffCanAccessOrderBranch(input.staff, order.branchId);
     order = await ensureBranchAcceptanceDeadline(tx, order, now);
@@ -32,11 +35,30 @@ export async function confirmAdminOrderPickup(input: {
       statusNote: 'Order picked up (confirmed)',
     });
 
+    const changed = beforeStatus !== result.order.status;
     return {
       order: toAdminOrderPublic(result.order, now, {
         loyaltyPointsEarned: result.loyaltyPointsEarned,
       }),
-      changed: beforeStatus !== result.order.status,
+      changed,
+      socket: changed
+        ? {
+            orderId: result.order.id,
+            branchId: result.order.branchId,
+            customerUserId: result.order.customerUserId,
+            event: ORDER_SOCKET_EVENTS.completed,
+          }
+        : undefined,
     };
   });
+
+  if (result.changed && result.socket && input.organizationId) {
+    emitOrderSocketAfterCommit({
+      organizationId: input.organizationId,
+      ...result.socket,
+      occurredAt: now,
+    });
+  }
+
+  return { order: result.order, changed: result.changed };
 }

@@ -41,6 +41,7 @@ export async function postCustomerOrder(req: Request, res: Response): Promise<vo
 
     const result = await createCustomerOrder({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       customerUserId: customer.userId,
       idempotencyKey,
       branchId: body.branchId,
@@ -91,6 +92,7 @@ export async function getCustomerOrderById(req: Request, res: Response): Promise
 
     const order = await getCustomerOrder({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       customerUserId: customer.userId,
       orderIdParam: orderId,
     });
@@ -111,6 +113,7 @@ export async function postCustomerOrderCancel(req: Request, res: Response): Prom
     const body = req.body as { reason?: string | null };
     const result = await cancelCustomerOrderDirect({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       customerUserId: customer.userId,
       orderIdParam: req.params.orderId as string,
       reason: body.reason,
@@ -131,6 +134,7 @@ export async function postCustomerOrderCancellationRequest(req: Request, res: Re
     const body = req.body as { reason?: string | null };
     const result = await createCustomerOrderCancellationRequest({
       organizationPrisma: req.tenant!.organizationPrisma,
+      organizationId: req.tenant!.organizationId,
       customerUserId: customer.userId,
       orderIdParam: req.params.orderId as string,
       reason: body.reason,

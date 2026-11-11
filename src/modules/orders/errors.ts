@@ -31,7 +31,9 @@ export type OrderErrorCode =
   | 'ORDER_PICKUP_CONFIRMATION_REQUIRED'
   | 'ORDER_PICKUP_QR_INVALID'
   | 'ORDER_PICKUP_QR_ALREADY_USED'
-  | 'ORDER_NOT_READY_FOR_PICKUP';
+  | 'ORDER_NOT_READY_FOR_PICKUP'
+  | 'ORDER_DELETE_BLOCKED_LOYALTY_BALANCE'
+  | 'ORDER_DELETE_BLOCKED_CUP_REWARD';
 
 export class OrderError extends Error {
   readonly code: OrderErrorCode;
