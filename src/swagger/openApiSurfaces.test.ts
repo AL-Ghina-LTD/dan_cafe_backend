@@ -41,6 +41,7 @@ describe('OpenAPI multi-surface Swagger', () => {
   it('Customer contains customer APIs and excludes admin staff CRUD', () => {
     const paths = Object.keys(getSurfaceOpenApiDocument('customer').paths);
     assert.ok(paths.includes('/api/auth/customer/otp/request'));
+    assert.ok(paths.includes('/api/mobile-config'));
     assert.ok(paths.includes('/api/branches/{branchId}/menu'));
     assert.ok(paths.includes('/api/branches/{branchId}/products/latest'));
     assert.ok(paths.includes('/api/branches/{branchId}/products/best-selling'));
@@ -89,6 +90,7 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(!paths.includes('/api/auth/me'));
     assert.ok(paths.includes('/api/admin/settings/business'));
     assert.ok(paths.includes('/api/admin/settings/business/audits'));
+    assert.ok(paths.includes('/api/admin/settings/geofence'));
     assert.ok(paths.includes('/api/admin/membership/lookup'));
     assert.ok(!paths.includes('/api/membership'));
     assert.ok(!paths.includes('/api/me/device-tokens'));

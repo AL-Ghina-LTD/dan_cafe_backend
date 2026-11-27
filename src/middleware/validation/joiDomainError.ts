@@ -1,6 +1,7 @@
 import type { ValidationError as JoiValidationError, ValidationErrorItem } from 'joi';
 
 import { BusinessConfigError, type BusinessConfigErrorCode } from '../../modules/businessConfig/errors';
+import { GeofenceConfigError } from '../../modules/geofence/errors';
 import { AuthError, type AuthErrorCode } from '../../modules/auth/errors';
 import { BranchError, type BranchErrorCode } from '../../modules/branches/errors';
 import { LoyaltyError, type LoyaltyErrorCode } from '../../modules/loyalty/errors';
@@ -16,6 +17,7 @@ export type ValidationDomain =
   | 'auth'
   | 'branch'
   | 'businessConfig'
+  | 'geofenceConfig'
   | 'menu'
   | 'membership'
   | 'deviceTokens'
@@ -91,6 +93,14 @@ export function throwFromJoiError(
       ((detail.context?.businessConfigCode as BusinessConfigErrorCode | undefined) ??
         (defaultCode as BusinessConfigErrorCode | undefined) ??
         'BUSINESS_CONFIG_VALIDATION_ERROR') as BusinessConfigErrorCode,
+      400,
+      message,
+    );
+  }
+
+  if (domain === 'geofenceConfig') {
+    throw new GeofenceConfigError(
+      'GEOFENCE_CONFIG_VALIDATION_ERROR',
       400,
       message,
     );
@@ -180,6 +190,13 @@ function throwGeneric(domain: ValidationDomain, code: string, message: string): 
   }
   if (domain === 'businessConfig') {
     throw new BusinessConfigError(code as BusinessConfigErrorCode, 400, message);
+  }
+  if (domain === 'geofenceConfig') {
+    throw new GeofenceConfigError(
+      code || 'GEOFENCE_CONFIG_VALIDATION_ERROR',
+      400,
+      message,
+    );
   }
   if (domain === 'membership') {
     throw new MembershipError(code as MembershipErrorCode, 400, message);

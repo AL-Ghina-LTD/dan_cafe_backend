@@ -11,6 +11,7 @@ import {
   adminSettingsRoutes,
   authRoutes,
   branchesRoutes,
+  mobileConfigRoutes,
   customerMembershipRoutes,
   customerDeviceTokensRoutes,
   customerNotificationPreferencesRoutes,
@@ -44,6 +45,7 @@ app.use(tenantResolverMiddleware);
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/branches', branchesRoutes);
+app.use('/api/mobile-config', mobileConfigRoutes);
 app.use('/api/orders', customerOrdersRoutes);
 app.use('/api/membership', customerMembershipRoutes);
 app.use('/api/me/device-tokens', customerDeviceTokensRoutes);

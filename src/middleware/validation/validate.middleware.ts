@@ -3,6 +3,7 @@ import type { ObjectSchema } from 'joi';
 
 import { AuthError } from '../../modules/auth/errors';
 import { BranchError } from '../../modules/branches/errors';
+import { GeofenceConfigError } from '../../modules/geofence/errors';
 import { LoyaltyError } from '../../modules/loyalty/errors';
 import { DeviceTokenError } from '../../modules/deviceTokens/errors';
 import { NotificationError } from '../../modules/notifications/errors';
@@ -22,6 +23,7 @@ export type RequestValidationSchemas = {
 function mapDomainError(error: unknown, res: Response): boolean {
   if (
     error instanceof BranchError ||
+    error instanceof GeofenceConfigError ||
     error instanceof MenuError ||
     error instanceof DeviceTokenError ||
     error instanceof NotificationError ||

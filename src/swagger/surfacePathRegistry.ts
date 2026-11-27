@@ -12,6 +12,7 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/auth/token/refresh': ['customer', 'erp'],
   '/api/auth/logout': ['customer', 'erp'],
 
+  '/api/mobile-config': ['customer'],
   '/api/branches': ['customer'],
   '/api/branches/{id}': ['customer'],
   '/api/branches/{branchId}/menu/categories': ['customer'],
@@ -66,6 +67,7 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
 
   '/api/admin/settings/business': ['erp'],
   '/api/admin/settings/business/audits': ['erp'],
+  '/api/admin/settings/geofence': ['erp'],
   '/api/admin/membership/lookup': ['erp'],
   '/api/admin/reports/branch-sales': ['erp'],
 };

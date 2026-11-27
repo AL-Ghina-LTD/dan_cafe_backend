@@ -1405,6 +1405,75 @@
         }
       }
     },
+    "/api/admin/settings/geofence": {
+      "get": {
+        "tags": ["AdminSettings"],
+        "operationId": "getAdminGeofenceSettings",
+        "summary": "Get nearby-branch geofence settings (ADMIN only)",
+        "description": "Organization-wide mobile geofence notification configuration. One radius applies to every ACTIVE branch with valid coordinates.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Geofence settings",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/GeofenceSettingsSuccess" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["AdminSettings"],
+        "operationId": "putAdminGeofenceSettings",
+        "summary": "Update nearby-branch geofence settings (ADMIN only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateGeofenceSettingsBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated geofence settings",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/GeofenceSettingsSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/GeofenceConfigErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/membership/lookup": {
       "post": {
         "tags": ["AdminMembership"],
@@ -1588,6 +1657,25 @@
         "responses": {
           "200": { "description": "Assignments replaced", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffDetailSuccess" } } } },
           "403": { "description": "Not MANAGER/EMPLOYEE", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StaffErrorResponse" } } } }
+        }
+      }
+    },
+    "/api/mobile-config": {
+      "get": {
+        "tags": ["MobileConfig"],
+        "operationId": "getMobileConfig",
+        "summary": "Public mobile configuration before login",
+        "description": "Returns organization geofence notification settings and all ACTIVE branches with usable coordinates (id, EN/AR names, latitude, longitude). Does not accept or store customer location. No authentication required; tenant is resolved from the API hostname or X-Organization-Slug (local dev).",
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Mobile configuration snapshot",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MobileConfigSuccess" }
+              }
+            }
+          }
         }
       }
     },
@@ -3576,6 +3664,79 @@
         "properties": {
           "success": { "type": "boolean", "example": true },
           "data": { "$ref": "#/components/schemas/BusinessSettingsSnapshotPublic" }
+        }
+      },
+      "GeofenceConfigPublic": {
+        "type": "object",
+        "required": ["geofenceEnabled", "geofenceRadiusMeters"],
+        "properties": {
+          "geofenceEnabled": {
+            "type": "boolean",
+            "description": "When false, the mobile app should not register branch geofences."
+          },
+          "geofenceRadiusMeters": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 1000,
+            "example": 150,
+            "description": "Global enter radius in meters for every eligible ACTIVE branch."
+          }
+        }
+      },
+      "GeofenceSettingsSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/GeofenceConfigPublic" }
+        }
+      },
+      "UpdateGeofenceSettingsBody": {
+        "type": "object",
+        "required": ["geofenceEnabled", "geofenceRadiusMeters"],
+        "properties": {
+          "geofenceEnabled": { "type": "boolean" },
+          "geofenceRadiusMeters": { "type": "integer", "minimum": 100, "maximum": 1000 }
+        }
+      },
+      "GeofenceConfigErrorResponse": {
+        "type": "object",
+        "required": ["success", "error", "message"],
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      },
+      "MobileGeofenceBranchPublic": {
+        "type": "object",
+        "required": ["id", "nameEn", "nameAr", "latitude", "longitude"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "nameEn": { "type": "string" },
+          "nameAr": { "type": "string" },
+          "latitude": { "type": "number" },
+          "longitude": { "type": "number" }
+        }
+      },
+      "MobileConfigPublic": {
+        "type": "object",
+        "required": ["geofenceEnabled", "geofenceRadiusMeters", "branches"],
+        "properties": {
+          "geofenceEnabled": { "type": "boolean" },
+          "geofenceRadiusMeters": { "type": "integer", "minimum": 100, "maximum": 1000 },
+          "branches": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/MobileGeofenceBranchPublic" }
+          }
+        }
+      },
+      "MobileConfigSuccess": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "$ref": "#/components/schemas/MobileConfigPublic" }
         }
       },
       "UpdateBusinessSettingsBody": {

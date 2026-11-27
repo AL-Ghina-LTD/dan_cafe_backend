@@ -1,0 +1,5 @@
+export const GEOFENCE_CONFIG_SINGLETON_KEY = 'default' as const;
+
+export const GEOFENCE_RADIUS_MIN_METERS = 100;
+export const GEOFENCE_RADIUS_MAX_METERS = 1000;
+export const GEOFENCE_RADIUS_DEFAULT_METERS = 150;

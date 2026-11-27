@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { AuthError } from '../../modules/auth/errors';
 import { AuthConfigurationError } from '../../modules/auth/otp/config';
 import { BusinessConfigError } from '../../modules/businessConfig/errors';
+import { GeofenceConfigError } from '../../modules/geofence/errors';
 import { BranchError } from '../../modules/branches/errors';
 import { CupRewardError } from '../../modules/cupRewards/errors';
 import { LoyaltyError } from '../../modules/loyalty/errors';
@@ -19,6 +20,7 @@ type DomainError =
   | AuthError
   | BranchError
   | BusinessConfigError
+  | GeofenceConfigError
   | MenuError
   | DeviceTokenError
   | NotificationError
@@ -34,6 +36,7 @@ const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
   AuthError,
   BranchError,
   BusinessConfigError,
+  GeofenceConfigError,
   MenuError,
   DeviceTokenError,
   NotificationError,

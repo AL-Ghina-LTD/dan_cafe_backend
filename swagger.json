@@ -1377,6 +1377,33 @@
         }
       }
     },
+    "/api/mobile-config": {
+      "get": {
+        "tags": [
+          "MobileConfig"
+        ],
+        "operationId": "getMobileConfig",
+        "summary": "Public mobile configuration before login",
+        "description": "Returns organization geofence notification settings and all ACTIVE branches with usable coordinates (id, EN/AR names, latitude, longitude). Does not accept or store customer location. No authentication required; tenant is resolved from the API hostname or X-Organization-Slug (local dev).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mobile configuration snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileConfigSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/orders": {
       "post": {
         "tags": [
@@ -2852,6 +2879,74 @@
           },
           "data": {
             "$ref": "#/components/schemas/CustomerLoyaltyTransactionListPublic"
+          }
+        }
+      },
+      "MobileGeofenceBranchPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "nameEn",
+          "nameAr",
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        }
+      },
+      "MobileConfigPublic": {
+        "type": "object",
+        "required": [
+          "geofenceEnabled",
+          "geofenceRadiusMeters",
+          "branches"
+        ],
+        "properties": {
+          "geofenceEnabled": {
+            "type": "boolean"
+          },
+          "geofenceRadiusMeters": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 1000
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobileGeofenceBranchPublic"
+            }
+          }
+        }
+      },
+      "MobileConfigSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/MobileConfigPublic"
           }
         }
       },

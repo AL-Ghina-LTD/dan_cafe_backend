@@ -4437,6 +4437,26 @@ Independent from earning keys; not derived from earn rate.
 
 6+1 cups, manual staff point adjustments, general refund earning reversal.
 
+### 34.6 Nearby-branch geofence configuration (2026-11-25)
+
+| Model | Table | Purpose |
+|-------|-------|---------|
+| `OrganizationGeofenceConfig` | `organization_geofence_config` | Singleton row per tenant (`singleton_key = default`): `geofence_enabled`, `geofence_radius_meters` (100–1000, default **150**) |
+
+**Migration:** `20261125143000_organization_geofence_config`
+
+**Module:** `src/modules/geofence/`
+
+| Method | Path | Auth |
+|--------|------|------|
+| `GET` | `/api/admin/settings/geofence` | Organization ADMIN (JWT) |
+| `PUT` | `/api/admin/settings/geofence` | Organization ADMIN (JWT) |
+| `GET` | `/api/mobile-config` | None (tenant resolution only) |
+
+`GET /api/mobile-config` returns `geofenceEnabled`, `geofenceRadiusMeters`, and all **ACTIVE** branches with valid coordinates (`id`, `nameEn`, `nameAr`, `latitude`, `longitude`). Customer location is not accepted or stored. Flutter geofence registration is a follow-up; config is ready for the app to consume.
+
+**ERP:** Settings page → **Nearby Branch Notifications** card (enable toggle + global radius in meters).
+
 ---
 
 ## 35. MEMBERSHIP IDENTITY L3 (CURRENT IMPLEMENTATION)

@@ -62,6 +62,7 @@ model OrganizationUser {
   orderCreateIdempotencyKeys     OrderCreateIdempotencyKey[]
   businessSettingsUpdated        BusinessSetting[]              @relation("BusinessSettingUpdater")
   businessConfigurationAudits    BusinessConfigurationAudit[]   @relation("BusinessConfigurationAuditChanger")
+  organizationGeofenceConfigUpdated OrganizationGeofenceConfig[] @relation("OrganizationGeofenceConfigUpdater")
   customerMembership             CustomerMembership?
   loyaltyWallet                  CustomerLoyaltyWallet?
   loyaltyTransactions            LoyaltyTransaction[]   @relation("CustomerLoyaltyTransactions")
@@ -603,6 +604,20 @@ model BusinessConfigurationAudit {
   @@index([configKey, changedAt(sort: Desc)])
   @@index([changedAt(sort: Desc)])
   @@map("business_configuration_audits")
+}
+
+/// Singleton row per organization database (`singleton_key` = default).
+model OrganizationGeofenceConfig {
+  singletonKey         String   @id @default("default") @map("singleton_key") @db.VarChar(16)
+  geofenceEnabled      Boolean  @default(false) @map("geofence_enabled")
+  geofenceRadiusMeters Int      @default(150) @map("geofence_radius_meters")
+  updatedByUserId      String?  @map("updated_by_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updatedBy OrganizationUser? @relation("OrganizationGeofenceConfigUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("organization_geofence_config")
 }
 
 // --- MEMBERSHIP L3 (organization DB) ---
