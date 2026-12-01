@@ -13,6 +13,8 @@ export { default as customerDeviceTokensRoutes } from './customer/deviceTokens.r
 export { default as customerNotificationPreferencesRoutes } from './customer/notificationPreferences.route';
 export { default as customerLoyaltyRoutes } from './customer/loyalty.route';
 export { default as customerCupRewardsRoutes } from './customer/cupRewards.route';
+export { default as customerServicesRoutes } from './customer/services.route';
+export { default as staffServicesRoutes } from './staff/services.route';
 export { default as adminMembershipRoutes } from './admin/membership.route';
 export { default as adminReportsRoutes } from './admin/reports.route';
 export { default as healthRoutes } from './health.route';

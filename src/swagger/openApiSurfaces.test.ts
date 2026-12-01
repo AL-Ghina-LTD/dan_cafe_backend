@@ -52,6 +52,10 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(paths.includes('/api/loyalty'));
     assert.ok(paths.includes('/api/loyalty/transactions'));
     assert.ok(paths.includes('/api/cup-rewards'));
+    assert.ok(paths.includes('/api/customer/services'));
+    assert.ok(paths.includes('/api/customer/services/enquiries'));
+    assert.ok(paths.includes('/api/customer/services/crops/{id}'));
+    assert.ok(!paths.includes('/api/staff/services/enquiries'));
     assert.ok(!paths.includes('/api/admin/membership/lookup'));
     assert.ok(!paths.includes('/api/admin/staff'));
     assert.ok(!paths.includes('/api/admin/orders'));
@@ -85,7 +89,10 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(paths.includes('/api/auth/staff/login'));
     assert.ok(paths.includes('/api/admin/staff'));
     assert.ok(paths.includes('/api/admin/orders'));
+    assert.ok(paths.includes('/api/staff/services/enquiries'));
+    assert.ok(paths.includes('/api/staff/services/enquiries/{id}'));
     assert.ok(!paths.includes('/api/orders'));
+    assert.ok(!paths.includes('/api/customer/services'));
     assert.ok(!paths.includes('/api/auth/customer/otp/request'));
     assert.ok(!paths.includes('/api/auth/me'));
     assert.ok(paths.includes('/api/admin/settings/business'));

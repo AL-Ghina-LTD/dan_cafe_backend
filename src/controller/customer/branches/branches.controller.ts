@@ -129,6 +129,7 @@ export async function getBranchMenu(req: Request, res: Response): Promise<void> 
       limit: query.limit,
       search: query.search,
       categoryId: query.categoryId,
+      excludeCategoryCodes: query.excludeCategoryCodes,
     });
     res.status(200).json({
       success: true,

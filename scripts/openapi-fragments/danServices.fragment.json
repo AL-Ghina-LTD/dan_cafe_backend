@@ -1,0 +1,755 @@
+{
+  "tag": {
+    "name": "DanServices",
+    "description": "Dan Services hub, catalogues (business, roastery, crops, hospitality corners/packages), and customer/staff enquiry APIs. Sample catalogue prices are illustrative only — not quotes, bookings, invoices, or payments. Roastery is not a pickup branch."
+  },
+  "menuExcludeCategoryCodesParam": {
+    "name": "excludeCategoryCodes",
+    "in": "query",
+    "required": false,
+    "schema": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 64 }
+    },
+    "style": "form",
+    "explode": true,
+    "description": "Omit products whose category code matches any value (case-insensitive). For Dan Services event drink pickers, exclude bakery/pastry/dessert/sweet categories (e.g. bakery, pastry, dessert, cake, sweet, croissant, cookie, and Arabic equivalents)."
+  },
+  "customerMenuProductExtras": {
+    "categoryId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Master menu category id for this product"
+    },
+    "categoryCode": {
+      "type": "string",
+      "description": "Master menu category code (useful to distinguish drinks from bakery without a second menu)"
+    }
+  },
+  "paths": {
+    "/api/customer/services": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getDanServicesHub",
+        "summary": "Dan Services hub and home-card content",
+        "description": "Tenant-scoped public content for the Dan Services hub. No bearer token. Same tenant resolution as GET /api/branches (production hostname; local X-Organization-Slug).",
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Hub content",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesHubSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or tenant error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/business": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getDanServicesBusiness",
+        "summary": "Business section content and enquiry types",
+        "description": "Public content for supply, collaboration, and franchise enquiry entry points. No bearer token.",
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Business section",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesBusinessSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or tenant error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/roastery": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getDanServicesRoastery",
+        "summary": "Client-supplied roastery location and hours",
+        "description": "Public roastery content. isPickupBranch is always false. This location must not appear in GET /api/branches or pickup-branch lists. Map pin uses latitude, longitude, and mapsUrl. No bearer token.",
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Roastery details",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesRoasterySuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or tenant error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/crops": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "listDanServicesCrops",
+        "summary": "Illustrative coffee crop sample catalogue",
+        "description": "Public sample crop list. Every crop is whole-bean, 1 kg, illustrative=true (not an approved product or quote). Optional pagination matches CustomerMenuPagination (limit max 50).",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Crop catalogue page",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesCropListSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/crops/{id}": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getDanServicesCropById",
+        "summary": "Illustrative crop sample detail",
+        "description": "Public crop detail. Use as a starting point opens CROP_SUPPLY with sampleId, preferredCrop, brewingMethod, and quantityKg 1. No bearer token.",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["brazil-cerrado", "ethiopia-sidamo", "colombia-huila", "house-blend"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Crop detail",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesCropDetailSuccess" }
+              }
+            }
+          },
+          "404": {
+            "description": "Crop not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/hospitality": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getDanServicesHospitality",
+        "summary": "Hospitality & events hub content",
+        "description": "Public hospitality hub with tiles for corners, packages, and small orders. Sample concepts only. No bearer token.",
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Hospitality hub",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesHospitalitySuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or tenant error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/corners": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "listDanServicesCorners",
+        "summary": "Illustrative Dan coffee corner catalogue",
+        "description": "Public priced corner concepts (illustrative=true). Includes hospitality and concept notices. No bearer token.",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Corner catalogue",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesCornerListSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/corners/{id}": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getDanServicesCornerById",
+        "summary": "Illustrative corner detail",
+        "description": "Public corner detail. Use as a starting point opens CORNER with sampleId and cornerId. No bearer token.",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "enum": ["espresso", "brew-bar", "signature"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Corner detail",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesCornerDetailSuccess" }
+              }
+            }
+          },
+          "404": {
+            "description": "Corner not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/corner-choices": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "listDanServicesCornerChoices",
+        "summary": "Corner form chip choices",
+        "description": "Public form chips for CORNER enquiries. First two (dan-booth, custom) are unpriced; remaining three are priced catalogue corners. No bearer token.",
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Corner choices",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesCornerChoicesSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation or tenant error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/packages": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "listDanServicesPackages",
+        "summary": "Illustrative hospitality package catalogue",
+        "description": "Public packages (illustrative=true). Each references a priced cornerId. Includes hospitality and concept notices. No bearer token.",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Package catalogue",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesPackageListSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/packages/{id}": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getDanServicesPackageById",
+        "summary": "Illustrative package detail",
+        "description": "Public package detail. Use as a starting point opens PACKAGE and prefills cupCount, cornerId, sampleId, and notes. No bearer token.",
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "enum": ["gathering", "occasion", "celebration"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Package detail",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesPackageDetailSuccess" }
+              }
+            }
+          },
+          "404": {
+            "description": "Package not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/enquiries": {
+      "post": {
+        "tags": ["DanServices"],
+        "operationId": "createDanServiceEnquiry",
+        "summary": "Submit a Dan Services enquiry",
+        "description": "Requires CUSTOMER JWT. Tenant header required. Customer id is taken from the token; any customer id in the body is ignored. One endpoint for all eight enquiry types. Creates an enquiry only (no payment, order, invoice, booking confirmation, or file upload). New rows start at RECEIVED. When sampleId is present, store illustrative=true and isQuote=false with a sample price snapshot.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateDanServiceEnquiryBody" },
+              "examples": {
+                "supply": {
+                  "summary": "SUPPLY",
+                  "value": {
+                    "type": "SUPPLY",
+                    "fullName": "Lina Al Harbi",
+                    "phone": "+966512345678",
+                    "email": "lina@example.com",
+                    "city": "Riyadh",
+                    "businessName": "North Cafe",
+                    "productsAndQuantities": "Brazil 10 kg",
+                    "extraDetails": null
+                  }
+                },
+                "cropSupply": {
+                  "summary": "CROP_SUPPLY from brazil-cerrado",
+                  "value": {
+                    "type": "CROP_SUPPLY",
+                    "fullName": "Lina Al Harbi",
+                    "phone": "+966512345678",
+                    "email": null,
+                    "city": "Riyadh",
+                    "businessName": "North Cafe",
+                    "quantityKg": 1,
+                    "brewingMethod": "Espresso & milk",
+                    "preferredCrop": "Brazil · Cerrado",
+                    "extraDetails": null,
+                    "sampleType": "CROP",
+                    "sampleId": "brazil-cerrado"
+                  }
+                },
+                "corner": {
+                  "summary": "CORNER",
+                  "value": {
+                    "type": "CORNER",
+                    "fullName": "Lina Al Harbi",
+                    "phone": "+966512345678",
+                    "email": null,
+                    "city": "Riyadh",
+                    "cornerId": "espresso",
+                    "occasion": "Office opening",
+                    "venue": "Olaya, Riyadh",
+                    "startsAt": "2026-12-15T18:00:00+03:00",
+                    "cupCount": 80,
+                    "drinkProductIds": ["00000000-0000-4000-8000-000000000001"],
+                    "notes": "Starting point: Espresso corner · illustrative 1200.00 SAR · not a quote.",
+                    "sampleType": "CORNER",
+                    "sampleId": "espresso"
+                  }
+                },
+                "careers": {
+                  "summary": "CAREERS",
+                  "value": {
+                    "type": "CAREERS",
+                    "fullName": "Lina Al Harbi",
+                    "phone": "+966512345678",
+                    "email": "lina@example.com",
+                    "city": "Riyadh",
+                    "preferredRole": "Barista",
+                    "experience": "Two years on espresso.",
+                    "cvUrl": "https://example.com/cv"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Enquiry received",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServiceEnquiryCreateSuccess" },
+                "example": {
+                  "success": true,
+                  "message": "Enquiry received",
+                  "data": {
+                    "id": "00000000-0000-4000-8000-000000000099",
+                    "reference": "DS-2026-00001",
+                    "type": "SUPPLY",
+                    "status": "RECEIVED",
+                    "illustrative": true,
+                    "isQuote": false,
+                    "isBooking": false,
+                    "submittedAt": "2026-11-29T12:00:00+03:00"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR (unknown sampleId/cornerId/drinkProductId, bakery drink, past startsAt, bad phone/email, non-https cvUrl, or field validation)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesValidationErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-CUSTOMER token)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "listOwnDanServiceEnquiries",
+        "summary": "List own Dan Services enquiries",
+        "description": "Requires CUSTOMER JWT. Returns only the authenticated customer's enquiries. Customer id from token.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/DanServiceEnquiryType" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/DanServiceEnquiryStatus" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated own enquiries",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServiceEnquiryListSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-CUSTOMER token)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/services/enquiries/{id}": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getOwnDanServiceEnquiryById",
+        "summary": "Get own Dan Services enquiry detail",
+        "description": "Requires CUSTOMER JWT. Returns contact block, type-specific fields, sample snapshot, drink ids, and status for the authenticated customer's enquiry only.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enquiry detail",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServiceEnquiryDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-CUSTOMER token)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not owned by customer",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/services/enquiries": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "listStaffDanServiceEnquiries",
+        "summary": "Staff inbox: list Dan Services enquiries",
+        "description": "Requires staff/admin bearerAuth (same as other ERP staff routes). Filters: type, status, page, limit. Not shown in customer screens.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/DanServiceEnquiryType" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/DanServiceEnquiryStatus" }
+          },
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated enquiries",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServiceEnquiryListSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/services/enquiries/{id}": {
+      "get": {
+        "tags": ["DanServices"],
+        "operationId": "getStaffDanServiceEnquiryById",
+        "summary": "Staff inbox: get Dan Services enquiry detail",
+        "description": "Requires staff/admin bearerAuth.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enquiry detail",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServiceEnquiryDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["DanServices"],
+        "operationId": "patchStaffDanServiceEnquiryStatus",
+        "summary": "Staff inbox: update enquiry status",
+        "description": "Requires staff/admin bearerAuth. Allowed transitions set status to IN_REVIEW or CLOSED.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PatchDanServiceEnquiryStatusBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated enquiry",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServiceEnquiryDetailSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesValidationErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {}
+}

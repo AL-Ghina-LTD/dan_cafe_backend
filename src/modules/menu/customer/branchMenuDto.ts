@@ -16,6 +16,8 @@ export type CustomerMenuProduct = {
   descriptionAr: string | null;
   imageUrl: string | null;
   price: string;
+  categoryId: string;
+  categoryCode: string;
   /** Branch availability flag (available vs unavailable for ordering). */
   isAvailable: boolean;
   /** Legacy alias of isAvailable for generated clients (no quantity inventory). */
@@ -81,6 +83,8 @@ export function toCustomerMenuProduct(row: MenuProductRow): CustomerMenuProduct 
     descriptionAr: row.descriptionAr,
     imageUrl: row.imageUrl,
     price: formatMoneyValue(row.price),
+    categoryId: row.category.id,
+    categoryCode: row.category.code,
     isAvailable: row.isAvailable,
     isInStock: row.isAvailable,
   };
