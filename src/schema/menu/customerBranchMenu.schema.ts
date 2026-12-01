@@ -8,6 +8,7 @@ export type CustomerBranchMenuQuery = {
   limit?: number;
   search?: string;
   categoryId?: string;
+  excludeCategoryCodes?: string[];
 };
 
 function menuUuidField(label: string) {
@@ -46,4 +47,15 @@ export const customerBranchMenuQuerySchema = Joi.object<CustomerBranchMenuQuery>
     'string.max': 'search must be at most 128 characters',
   }),
   categoryId: menuUuidField('categoryId'),
+  excludeCategoryCodes: Joi.alternatives()
+    .try(
+      Joi.array().items(Joi.string().trim().max(64)),
+      Joi.string().trim().max(64),
+    )
+    .custom((value) => {
+      if (value === undefined || value === null || value === '') return undefined;
+      const list = Array.isArray(value) ? value : [value];
+      return list.map((v) => String(v).trim()).filter((v) => v.length > 0);
+    })
+    .optional(),
 });

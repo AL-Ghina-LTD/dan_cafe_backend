@@ -13,10 +13,18 @@ export function buildCustomerBranchOfferingWhere(input: {
   branchId: string;
   categoryId?: string;
   search?: string;
+  excludeCategoryCodes?: string[];
 }): Prisma.BranchProductWhereInput {
+  const categoryWhere: Prisma.CategoryWhereInput = { isActive: true };
+  if (input.excludeCategoryCodes && input.excludeCategoryCodes.length > 0) {
+    categoryWhere.AND = input.excludeCategoryCodes.map((code) => ({
+      NOT: { code: { equals: code, mode: 'insensitive' } },
+    }));
+  }
+
   const productWhere: Prisma.ProductWhereInput = {
     isActive: true,
-    category: { isActive: true },
+    category: categoryWhere,
   };
 
   if (input.categoryId) {

@@ -13,6 +13,7 @@ import { MembershipError } from '../../modules/membership/errors';
 import { MenuError } from '../../modules/menu/errors';
 import { OrderError } from '../../modules/orders/errors';
 import { StockError } from '../../modules/stock/errors';
+import { DanServicesError } from '../../modules/danServices/errors';
 import { StaffError } from '../../modules/staff/errors';
 import { TenantResolutionError } from '../../tenant/errors';
 
@@ -30,6 +31,7 @@ type DomainError =
   | OrderError
   | StockError
   | StaffError
+  | DanServicesError
   | TenantResolutionError;
 
 const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
@@ -46,6 +48,7 @@ const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
   OrderError,
   StockError,
   StaffError,
+  DanServicesError,
   TenantResolutionError,
 ];
 
@@ -70,6 +73,18 @@ export function sendControllerError(error: unknown, res: Response, context: stri
     };
     if (error.retryAfter !== undefined) {
       body.retryAfter = error.retryAfter;
+    }
+    res.status(error.statusCode).json(body);
+    return;
+  }
+  if (error instanceof DanServicesError) {
+    const body: Record<string, unknown> = {
+      success: false,
+      error: error.code,
+      message: error.message,
+    };
+    if (error.fields) {
+      body.fields = error.fields;
     }
     res.status(error.statusCode).json(body);
     return;

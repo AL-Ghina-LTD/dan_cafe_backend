@@ -1,0 +1,896 @@
+{
+  "DanServiceEnquiryType": {
+    "type": "string",
+    "enum": [
+      "SUPPLY",
+      "COLLABORATION",
+      "FRANCHISE",
+      "CAREERS",
+      "CROP_SUPPLY",
+      "CORNER",
+      "PACKAGE",
+      "SMALL_ORDER"
+    ]
+  },
+  "DanServiceEnquiryStatus": {
+    "type": "string",
+    "enum": ["RECEIVED", "IN_REVIEW", "CLOSED"],
+    "description": "New enquiries start at RECEIVED"
+  },
+  "DanServiceSampleType": {
+    "type": "string",
+    "enum": ["CROP", "CORNER", "PACKAGE"]
+  },
+  "DanServiceCornerChoiceId": {
+    "type": "string",
+    "enum": ["dan-booth", "custom", "espresso", "brew-bar", "signature"]
+  },
+  "DanServiceCropId": {
+    "type": "string",
+    "enum": ["brazil-cerrado", "ethiopia-sidamo", "colombia-huila", "house-blend"]
+  },
+  "DanServicePackageId": {
+    "type": "string",
+    "enum": ["gathering", "occasion", "celebration"]
+  },
+  "DanServiceWeekday": {
+    "type": "string",
+    "enum": ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+  },
+  "DanServicesMoney": {
+    "type": "string",
+    "description": "Decimal money string (same style as menu price)",
+    "example": "140.00",
+    "pattern": "^\\d+\\.\\d{2}$"
+  },
+  "DanServicesValidationErrorResponse": {
+    "allOf": [
+      { "$ref": "#/components/schemas/AuthErrorResponse" },
+      {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": ["VALIDATION_ERROR"],
+            "example": "VALIDATION_ERROR"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Per-field validation messages",
+            "example": { "phone": "Invalid Saudi mobile number", "startsAt": "Must be strictly in the future" }
+          }
+        }
+      }
+    ]
+  },
+  "DanServicesHubSection": {
+    "type": "object",
+    "required": ["code", "titleEn", "titleAr", "metaEn", "metaAr"],
+    "properties": {
+      "code": { "type": "string", "enum": ["BUSINESS", "ROASTERY", "HOSPITALITY", "CAREERS"] },
+      "titleEn": { "type": "string" },
+      "titleAr": { "type": "string" },
+      "shortTitleAr": { "type": "string", "description": "Optional shorter Arabic title (e.g. hospitality)" },
+      "metaEn": { "type": "string" },
+      "metaAr": { "type": "string" }
+    }
+  },
+  "DanServicesHubData": {
+    "type": "object",
+    "required": [
+      "imagePath",
+      "eyebrowEn",
+      "eyebrowAr",
+      "titleEn",
+      "titleAr",
+      "subtitleEn",
+      "subtitleAr",
+      "headlineEn",
+      "headlineAr",
+      "sublineEn",
+      "sublineAr",
+      "footerEn",
+      "footerAr",
+      "sections"
+    ],
+    "properties": {
+      "imagePath": { "type": "string", "example": "assets/images/services/dan_services_menu_bw.png" },
+      "eyebrowEn": { "type": "string", "example": "BEYOND THE CUP" },
+      "eyebrowAr": { "type": "string", "example": "أكثر من قهوة" },
+      "titleEn": { "type": "string", "example": "Dan Services" },
+      "titleAr": { "type": "string", "example": "خدمات دان" },
+      "subtitleEn": { "type": "string", "example": "Business, roastery, events & careers" },
+      "subtitleAr": { "type": "string", "example": "الأعمال، المحمصة، الضيافة والتوظيف" },
+      "headlineEn": { "type": "string", "example": "Dan, for every occasion." },
+      "headlineAr": { "type": "string", "example": "دان، لكل مناسبة." },
+      "sublineEn": { "type": "string", "example": "For your business, your gathering and your next career move." },
+      "sublineAr": { "type": "string", "example": "لأعمالك، لمناسبتك، ولخطوتك المهنية القادمة." },
+      "footerEn": {
+        "type": "string",
+        "example": "These are preview forms. They do not send information or create a booking."
+      },
+      "footerAr": {
+        "type": "string",
+        "example": "هذه نماذج تجريبية. لا تُرسل أي معلومات ولا تُنشئ حجزًا."
+      },
+      "sections": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesHubSection" }
+      }
+    }
+  },
+  "DanServicesHubSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesHubData" }
+    },
+    "example": {
+      "success": true,
+      "data": {
+        "imagePath": "assets/images/services/dan_services_menu_bw.png",
+        "eyebrowEn": "BEYOND THE CUP",
+        "eyebrowAr": "أكثر من قهوة",
+        "titleEn": "Dan Services",
+        "titleAr": "خدمات دان",
+        "subtitleEn": "Business, roastery, events & careers",
+        "subtitleAr": "الأعمال، المحمصة، الضيافة والتوظيف",
+        "headlineEn": "Dan, for every occasion.",
+        "headlineAr": "دان، لكل مناسبة.",
+        "sublineEn": "For your business, your gathering and your next career move.",
+        "sublineAr": "لأعمالك، لمناسبتك، ولخطوتك المهنية القادمة.",
+        "footerEn": "These are preview forms. They do not send information or create a booking.",
+        "footerAr": "هذه نماذج تجريبية. لا تُرسل أي معلومات ولا تُنشئ حجزًا.",
+        "sections": [
+          {
+            "code": "BUSINESS",
+            "titleEn": "For business",
+            "titleAr": "للأعمال",
+            "metaEn": "Supply · collaboration · franchise",
+            "metaAr": "طلب توريد · تعاون · فرنشايز"
+          },
+          {
+            "code": "ROASTERY",
+            "titleEn": "The roastery",
+            "titleAr": "المحمصة",
+            "metaEn": "Our roastery · crops · coffee supply",
+            "metaAr": "عن المحمصة · المحاصيل · طلب توريد القهوة"
+          },
+          {
+            "code": "HOSPITALITY",
+            "titleEn": "Hospitality & events",
+            "titleAr": "الضيافة والحفلات الخارجية",
+            "shortTitleAr": "الضيافة والمناسبات",
+            "metaEn": "Dan booth · tailored package · small orders",
+            "metaAr": "بوث دان · باقة مخصصة · طلبات صغيرة"
+          },
+          {
+            "code": "CAREERS",
+            "titleEn": "Careers",
+            "titleAr": "التوظيف",
+            "metaEn": "Introduce yourself and your experience",
+            "metaAr": "عرّفنا بك وبخبرتك"
+          }
+        ]
+      }
+    }
+  },
+  "DanServicesBusinessEnquiryOption": {
+    "type": "object",
+    "required": ["type", "titleEn", "titleAr", "metaEn", "metaAr"],
+    "properties": {
+      "type": { "type": "string", "enum": ["SUPPLY", "COLLABORATION", "FRANCHISE"] },
+      "titleEn": { "type": "string" },
+      "titleAr": { "type": "string" },
+      "metaEn": { "type": "string" },
+      "metaAr": { "type": "string" }
+    }
+  },
+  "DanServicesBusinessData": {
+    "type": "object",
+    "required": [
+      "titleEn",
+      "titleAr",
+      "headlineEn",
+      "headlineAr",
+      "sublineEn",
+      "sublineAr",
+      "noticeEn",
+      "noticeAr",
+      "enquiries"
+    ],
+    "properties": {
+      "titleEn": { "type": "string", "example": "Dan for business" },
+      "titleAr": { "type": "string", "example": "دان للأعمال" },
+      "headlineEn": { "type": "string", "example": "Let’s create something together." },
+      "headlineAr": { "type": "string", "example": "لنصنع شيئًا مميزًا معًا." },
+      "sublineEn": { "type": "string", "example": "Choose an enquiry and tell us about your project." },
+      "sublineAr": { "type": "string", "example": "اختر نوع الطلب، وأخبرنا عن مشروعك واحتياجك." },
+      "noticeEn": {
+        "type": "string",
+        "example": "Commercial terms need Dan’s review. This preview creates no fees or commitments."
+      },
+      "noticeAr": {
+        "type": "string",
+        "example": "الشروط التجارية تحتاج مراجعة دان. هذه المعاينة لا تُنشئ رسومًا أو التزامات."
+      },
+      "enquiries": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesBusinessEnquiryOption" }
+      }
+    }
+  },
+  "DanServicesBusinessSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesBusinessData" }
+    }
+  },
+  "DanServicesRoasteryHoursRow": {
+    "type": "object",
+    "required": ["day", "closed", "open", "close"],
+    "properties": {
+      "day": { "$ref": "#/components/schemas/DanServiceWeekday" },
+      "closed": { "type": "boolean" },
+      "open": { "type": "string", "nullable": true, "example": "09:00", "description": "HH:mm local; null when closed" },
+      "close": { "type": "string", "nullable": true, "example": "17:00", "description": "HH:mm local; null when closed" }
+    }
+  },
+  "DanServicesRoasteryData": {
+    "type": "object",
+    "required": [
+      "id",
+      "titleEn",
+      "titleAr",
+      "headlineEn",
+      "headlineAr",
+      "sublineEn",
+      "sublineAr",
+      "isPickupBranch",
+      "googleListingName",
+      "addressEn",
+      "addressAr",
+      "phoneE164",
+      "phoneDisplay",
+      "latitude",
+      "longitude",
+      "mapsUrl",
+      "timezone",
+      "sourceCheckedOn",
+      "sourceNoteEn",
+      "sourceNoteAr",
+      "noticeEn",
+      "noticeAr",
+      "hours",
+      "hoursDisplayEn",
+      "hoursDisplayAr"
+    ],
+    "properties": {
+      "id": { "type": "string", "enum": ["roastery"], "example": "roastery" },
+      "titleEn": { "type": "string", "example": "Dan roastery" },
+      "titleAr": { "type": "string", "example": "محمصة دان" },
+      "headlineEn": { "type": "string", "example": "Every story starts with a bean." },
+      "headlineAr": { "type": "string", "example": "من الحبة، تبدأ الحكاية." },
+      "sublineEn": {
+        "type": "string",
+        "example": "Explore the sample collection or prepare a supply enquiry."
+      },
+      "sublineAr": { "type": "string", "example": "استكشف المجموعة التجريبية، أو جهّز طلب توريد." },
+      "isPickupBranch": {
+        "type": "boolean",
+        "enum": [false],
+        "description": "Always false. Roastery is never a pickup branch."
+      },
+      "googleListingName": { "type": "string", "example": "Dan Beverages — General Administration" },
+      "addressEn": {
+        "type": "string",
+        "example": "Mohammed Al Qazzaz Street, Al Janadiriyah, Riyadh 13612"
+      },
+      "addressAr": { "type": "string", "example": "شارع محمد القزاز، الجنادرية، الرياض 13612" },
+      "phoneE164": { "type": "string", "example": "+966112755554" },
+      "phoneDisplay": { "type": "string", "example": "+966 11 275 5554" },
+      "latitude": { "type": "number", "example": 24.8190681 },
+      "longitude": { "type": "number", "example": 46.8770687 },
+      "mapsUrl": { "type": "string", "format": "uri", "example": "https://maps.app.goo.gl/cUMey5CxRgSyugky9" },
+      "timezone": { "type": "string", "example": "Asia/Riyadh" },
+      "sourceCheckedOn": { "type": "string", "format": "date", "example": "2026-09-10" },
+      "sourceNoteEn": {
+        "type": "string",
+        "example": "Supplied Google Maps listing, checked 10 September 2026."
+      },
+      "sourceNoteAr": {
+        "type": "string",
+        "example": "بيانات من قائمة خرائط جوجل المزوَّدة، تمت مراجعتها في 10 سبتمبر 2026."
+      },
+      "noticeEn": {
+        "type": "string",
+        "example": "This is the client-supplied roastery. Google lists it as Dan Beverages — General Administration. Call before visiting. It is not a pickup branch."
+      },
+      "noticeAr": {
+        "type": "string",
+        "example": "هذه محمصة العميل المزوَّدة. تظهر في خرائط جوجل باسم Dan Beverages — الإدارة العامة. اتصل قبل الزيارة. ليست فرع استلام."
+      },
+      "hours": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesRoasteryHoursRow" }
+      },
+      "hoursDisplayEn": { "type": "array", "items": { "type": "string" } },
+      "hoursDisplayAr": { "type": "array", "items": { "type": "string" } }
+    }
+  },
+  "DanServicesRoasterySuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesRoasteryData" }
+    }
+  },
+  "DanServicesCrop": {
+    "type": "object",
+    "required": [
+      "id",
+      "nameEn",
+      "nameAr",
+      "processEn",
+      "processAr",
+      "roastEn",
+      "roastAr",
+      "notesEn",
+      "notesAr",
+      "brewEn",
+      "brewAr",
+      "form",
+      "packWeightKg",
+      "price",
+      "currencyCode",
+      "illustrative",
+      "priceLineEn",
+      "priceLineAr",
+      "packLineEn",
+      "packLineAr",
+      "disclaimerEn",
+      "disclaimerAr"
+    ],
+    "properties": {
+      "id": { "$ref": "#/components/schemas/DanServiceCropId" },
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "processEn": { "type": "string" },
+      "processAr": { "type": "string" },
+      "roastEn": { "type": "string" },
+      "roastAr": { "type": "string" },
+      "notesEn": { "type": "string" },
+      "notesAr": { "type": "string" },
+      "brewEn": { "type": "string" },
+      "brewAr": { "type": "string" },
+      "form": { "type": "string", "enum": ["WHOLE_BEAN"] },
+      "packWeightKg": { "type": "number", "enum": [1] },
+      "price": { "$ref": "#/components/schemas/DanServicesMoney" },
+      "currencyCode": { "type": "string", "enum": ["SAR"] },
+      "illustrative": { "type": "boolean", "enum": [true] },
+      "priceLineEn": { "type": "string", "example": "Illustrative price only · not a quote" },
+      "priceLineAr": { "type": "string", "example": "سعر توضيحي فقط · ليس عرض سعر" },
+      "packLineEn": { "type": "string", "example": "Whole beans · sample 1 kg pack" },
+      "packLineAr": { "type": "string", "example": "حبوب كاملة · عبوة تجريبية ١ كجم" },
+      "disclaimerEn": {
+        "type": "string",
+        "example": "Editable sample content. Names, specifications and prices illustrate the concept only. These are not approved Dan products or offers."
+      },
+      "disclaimerAr": {
+        "type": "string",
+        "example": "محتوى تجريبي قابل للتعديل · الأسماء والمواصفات والأسعار للتصوّر فقط، وليست منتجات أو عروضًا معتمدة من دان."
+      }
+    }
+  },
+  "DanServicesCropListData": {
+    "type": "object",
+    "required": ["titleEn", "titleAr", "headlineEn", "headlineAr", "crops", "pagination"],
+    "properties": {
+      "titleEn": { "type": "string", "example": "Coffee collection" },
+      "titleAr": { "type": "string", "example": "كتالوج المحاصيل" },
+      "headlineEn": { "type": "string", "example": "Find your coffee character." },
+      "headlineAr": { "type": "string", "example": "لكل ذائقة، محصول." },
+      "crops": { "type": "array", "items": { "$ref": "#/components/schemas/DanServicesCrop" } },
+      "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
+    }
+  },
+  "DanServicesCropListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesCropListData" }
+    }
+  },
+  "DanServicesCropDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesCrop" }
+    }
+  },
+  "DanServicesHospitalityTile": {
+    "type": "object",
+    "required": ["code", "titleEn", "titleAr", "metaEn", "metaAr"],
+    "properties": {
+      "code": { "type": "string", "enum": ["CORNERS", "PACKAGES", "SMALL_ORDER"] },
+      "titleEn": { "type": "string" },
+      "titleAr": { "type": "string" },
+      "metaEn": { "type": "string" },
+      "metaAr": { "type": "string" }
+    }
+  },
+  "DanServicesHospitalityData": {
+    "type": "object",
+    "required": [
+      "titleEn",
+      "titleAr",
+      "hubTitleAr",
+      "headlineEn",
+      "headlineAr",
+      "sublineEn",
+      "sublineAr",
+      "imagePath",
+      "noticeEn",
+      "noticeAr",
+      "conceptNoticeEn",
+      "conceptNoticeAr",
+      "tiles"
+    ],
+    "properties": {
+      "titleEn": { "type": "string", "example": "Hospitality & events" },
+      "titleAr": { "type": "string", "example": "الضيافة والمناسبات" },
+      "hubTitleAr": { "type": "string", "example": "الضيافة والحفلات الخارجية" },
+      "headlineEn": { "type": "string", "example": "Our coffee. Your occasion." },
+      "headlineAr": { "type": "string", "example": "قهوتنا، حيث تحتفل." },
+      "sublineEn": {
+        "type": "string",
+        "example": "Dan’s mobile booth offers hot and cold coffee for gatherings and business events."
+      },
+      "sublineAr": {
+        "type": "string",
+        "example": "يقدّم بوث دان المتنقل قهوة ساخنة وباردة للتجمعات وفعاليات الأعمال."
+      },
+      "imagePath": { "type": "string", "example": "assets/images/services/dan_services_menu_bw.png" },
+      "noticeEn": {
+        "type": "string",
+        "example": "Corners and packages are sample concepts, not approved offers. Final price and availability need Dan’s confirmation."
+      },
+      "noticeAr": {
+        "type": "string",
+        "example": "الكورنرات والباقات أفكار تجريبية وليست عروضًا معتمدة. السعر النهائي والتوفر يحتاجان تأكيد دان."
+      },
+      "conceptNoticeEn": {
+        "type": "string",
+        "example": "The concept includes corner setup and serving cups. Transport, power, water, tax and extras need a final quotation. Availability is not confirmed."
+      },
+      "conceptNoticeAr": {
+        "type": "string",
+        "example": "يشمل المفهوم تجهيز الكورنر وأكواب التقديم. النقل والكهرباء والماء والضريبة والإضافات تحتاج عرض سعر نهائي. التوفر غير مؤكد."
+      },
+      "tiles": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesHospitalityTile" }
+      }
+    }
+  },
+  "DanServicesHospitalitySuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesHospitalityData" }
+    }
+  },
+  "DanServicesCorner": {
+    "type": "object",
+    "required": [
+      "id",
+      "nameEn",
+      "nameAr",
+      "size",
+      "baristas",
+      "setupEn",
+      "setupAr",
+      "detailEn",
+      "detailAr",
+      "price",
+      "currencyCode",
+      "illustrative",
+      "noticeEn",
+      "noticeAr",
+      "conceptNoticeEn",
+      "conceptNoticeAr"
+    ],
+    "properties": {
+      "id": { "type": "string", "enum": ["espresso", "brew-bar", "signature"] },
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "size": { "type": "string", "example": "2×2 m" },
+      "baristas": { "type": "integer", "minimum": 1 },
+      "setupEn": { "type": "string" },
+      "setupAr": { "type": "string" },
+      "detailEn": { "type": "string" },
+      "detailAr": { "type": "string" },
+      "price": { "$ref": "#/components/schemas/DanServicesMoney" },
+      "currencyCode": { "type": "string", "enum": ["SAR"] },
+      "illustrative": { "type": "boolean", "enum": [true] },
+      "noticeEn": { "type": "string" },
+      "noticeAr": { "type": "string" },
+      "conceptNoticeEn": { "type": "string" },
+      "conceptNoticeAr": { "type": "string" }
+    }
+  },
+  "DanServicesCornerListData": {
+    "type": "object",
+    "required": ["corners", "pagination", "noticeEn", "noticeAr", "conceptNoticeEn", "conceptNoticeAr"],
+    "properties": {
+      "noticeEn": { "type": "string" },
+      "noticeAr": { "type": "string" },
+      "conceptNoticeEn": { "type": "string" },
+      "conceptNoticeAr": { "type": "string" },
+      "corners": { "type": "array", "items": { "$ref": "#/components/schemas/DanServicesCorner" } },
+      "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
+    }
+  },
+  "DanServicesCornerListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesCornerListData" }
+    }
+  },
+  "DanServicesCornerDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesCorner" }
+    }
+  },
+  "DanServicesCornerChoice": {
+    "type": "object",
+    "required": ["id", "nameEn", "nameAr", "priced"],
+    "properties": {
+      "id": { "$ref": "#/components/schemas/DanServiceCornerChoiceId" },
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "priced": { "type": "boolean" },
+      "price": {
+        "allOf": [{ "$ref": "#/components/schemas/DanServicesMoney" }],
+        "nullable": true,
+        "description": "Present when priced=true"
+      },
+      "currencyCode": { "type": "string", "enum": ["SAR"], "nullable": true }
+    }
+  },
+  "DanServicesCornerChoicesData": {
+    "type": "object",
+    "required": ["choices"],
+    "properties": {
+      "choices": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesCornerChoice" }
+      }
+    }
+  },
+  "DanServicesCornerChoicesSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesCornerChoicesData" }
+    }
+  },
+  "DanServicesPackage": {
+    "type": "object",
+    "required": [
+      "id",
+      "nameEn",
+      "nameAr",
+      "cups",
+      "hours",
+      "baristas",
+      "cornerId",
+      "price",
+      "currencyCode",
+      "illustrative",
+      "noticeEn",
+      "noticeAr",
+      "conceptNoticeEn",
+      "conceptNoticeAr"
+    ],
+    "properties": {
+      "id": { "$ref": "#/components/schemas/DanServicePackageId" },
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "cups": { "type": "integer", "minimum": 1 },
+      "hours": { "type": "integer", "minimum": 1 },
+      "baristas": { "type": "integer", "minimum": 1 },
+      "cornerId": { "type": "string", "enum": ["espresso", "brew-bar", "signature"] },
+      "price": { "$ref": "#/components/schemas/DanServicesMoney" },
+      "currencyCode": { "type": "string", "enum": ["SAR"] },
+      "illustrative": { "type": "boolean", "enum": [true] },
+      "noticeEn": { "type": "string" },
+      "noticeAr": { "type": "string" },
+      "conceptNoticeEn": { "type": "string" },
+      "conceptNoticeAr": { "type": "string" }
+    }
+  },
+  "DanServicesPackageListData": {
+    "type": "object",
+    "required": ["packages", "pagination", "noticeEn", "noticeAr", "conceptNoticeEn", "conceptNoticeAr"],
+    "properties": {
+      "noticeEn": { "type": "string" },
+      "noticeAr": { "type": "string" },
+      "conceptNoticeEn": { "type": "string" },
+      "conceptNoticeAr": { "type": "string" },
+      "packages": { "type": "array", "items": { "$ref": "#/components/schemas/DanServicesPackage" } },
+      "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
+    }
+  },
+  "DanServicesPackageListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesPackageListData" }
+    }
+  },
+  "DanServicesPackageDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServicesPackage" }
+    }
+  },
+  "CreateDanServiceEnquiryBody": {
+    "type": "object",
+    "required": ["type", "fullName", "phone", "city"],
+    "description": "Polymorphic enquiry body. Required fields vary by type. Customer id is taken from the CUSTOMER token; ignore any customer id in the body. Phone accepts 05XXXXXXXX, 5XXXXXXXX, 9665XXXXXXXX, +9665XXXXXXXX, 009665XXXXXXXX, and Arabic-Indic digits; stored as E.164 +9665XXXXXXXX. email required only for CAREERS. Event types CORNER/PACKAGE/SMALL_ORDER require occasion, venue, startsAt (Asia/Riyadh ISO 8601, today..+730 days, strictly future), cupCount 1..10000, drinkProductIds (min 1 existing non-bakery menu product ids). cornerId required for CORNER (dan-booth|custom|espresso|brew-bar|signature); for PACKAGE send the package cornerId; omit for SMALL_ORDER. When sampleId present, store illustrative=true and isQuote=false with sample price snapshot.",
+    "properties": {
+      "type": { "$ref": "#/components/schemas/DanServiceEnquiryType" },
+      "fullName": { "type": "string", "maxLength": 200, "description": "Trimmed" },
+      "phone": {
+        "type": "string",
+        "description": "Saudi mobile; normalized to E.164 +9665XXXXXXXX",
+        "example": "+966512345678"
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "maxLength": 200,
+        "nullable": true,
+        "description": "Required for CAREERS; optional otherwise"
+      },
+      "city": { "type": "string", "maxLength": 120 },
+      "businessName": { "type": "string", "maxLength": 200, "nullable": true },
+      "productsAndQuantities": { "type": "string", "maxLength": 4000, "nullable": true },
+      "extraDetails": { "type": "string", "maxLength": 4000, "nullable": true },
+      "ideaAndGoals": { "type": "string", "maxLength": 4000, "nullable": true },
+      "budget": {
+        "type": "string",
+        "maxLength": 200,
+        "nullable": true,
+        "description": "FRANCHISE optional free text; not a charge"
+      },
+      "franchiseTypeAndLocation": { "type": "string", "maxLength": 4000, "nullable": true },
+      "preferredRole": {
+        "type": "string",
+        "maxLength": 200,
+        "nullable": true,
+        "description": "CAREERS free text. Hint only: Barista, operations, roastery / باريستا، عمليات، محمصة — not an enum"
+      },
+      "experience": { "type": "string", "maxLength": 4000, "nullable": true },
+      "cvUrl": {
+        "type": "string",
+        "nullable": true,
+        "description": "Optional CAREERS URL; scheme must be https and host must contain a dot. No multipart upload."
+      },
+      "quantityKg": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "nullable": true,
+        "description": "CROP_SUPPLY; decimals allowed"
+      },
+      "brewingMethod": { "type": "string", "maxLength": 200, "nullable": true },
+      "preferredCrop": { "type": "string", "maxLength": 200, "nullable": true },
+      "occasion": { "type": "string", "maxLength": 300, "nullable": true },
+      "venue": { "type": "string", "maxLength": 500, "nullable": true },
+      "startsAt": {
+        "type": "string",
+        "format": "date-time",
+        "nullable": true,
+        "description": "ISO 8601 in Asia/Riyadh; date from today through today+730 days; combined datetime strictly in the future",
+        "example": "2026-12-15T18:00:00+03:00"
+      },
+      "cupCount": { "type": "integer", "minimum": 1, "maximum": 10000, "nullable": true },
+      "drinkProductIds": {
+        "type": "array",
+        "nullable": true,
+        "minItems": 1,
+        "items": { "type": "string", "format": "uuid" },
+        "description": "Existing non-bakery menu product ids; required for CORNER, PACKAGE, SMALL_ORDER"
+      },
+      "notes": { "type": "string", "maxLength": 4000, "nullable": true },
+      "cornerId": {
+        "allOf": [{ "$ref": "#/components/schemas/DanServiceCornerChoiceId" }],
+        "nullable": true,
+        "description": "Required for CORNER; package cornerId for PACKAGE; omit for SMALL_ORDER"
+      },
+      "sampleType": {
+        "allOf": [{ "$ref": "#/components/schemas/DanServiceSampleType" }],
+        "nullable": true
+      },
+      "sampleId": {
+        "type": "string",
+        "nullable": true,
+        "description": "Crop/corner/package sample id when opened from a catalogue item"
+      }
+    }
+  },
+  "DanServiceEnquiryCreateData": {
+    "type": "object",
+    "required": [
+      "id",
+      "reference",
+      "type",
+      "status",
+      "illustrative",
+      "isQuote",
+      "isBooking",
+      "submittedAt"
+    ],
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "reference": { "type": "string", "example": "DS-2026-00001" },
+      "type": { "$ref": "#/components/schemas/DanServiceEnquiryType" },
+      "status": { "$ref": "#/components/schemas/DanServiceEnquiryStatus" },
+      "illustrative": { "type": "boolean", "example": true },
+      "isQuote": { "type": "boolean", "enum": [false] },
+      "isBooking": { "type": "boolean", "enum": [false] },
+      "submittedAt": { "type": "string", "format": "date-time", "example": "2026-11-29T12:00:00+03:00" }
+    }
+  },
+  "DanServiceEnquiryCreateSuccess": {
+    "type": "object",
+    "required": ["success", "message", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string", "example": "Enquiry received" },
+      "data": { "$ref": "#/components/schemas/DanServiceEnquiryCreateData" }
+    }
+  },
+  "DanServiceEnquirySampleSnapshot": {
+    "type": "object",
+    "nullable": true,
+    "required": ["sampleType", "sampleId", "illustrative", "isQuote", "currencyCode"],
+    "properties": {
+      "sampleType": { "$ref": "#/components/schemas/DanServiceSampleType" },
+      "sampleId": { "type": "string" },
+      "nameEn": { "type": "string", "nullable": true },
+      "nameAr": { "type": "string", "nullable": true },
+      "price": { "allOf": [{ "$ref": "#/components/schemas/DanServicesMoney" }], "nullable": true },
+      "currencyCode": { "type": "string", "enum": ["SAR"] },
+      "illustrative": { "type": "boolean", "enum": [true] },
+      "isQuote": { "type": "boolean", "enum": [false] },
+      "cornerId": {
+        "allOf": [{ "$ref": "#/components/schemas/DanServiceCornerChoiceId" }],
+        "nullable": true
+      }
+    }
+  },
+  "DanServiceEnquiryPublic": {
+    "type": "object",
+    "required": [
+      "id",
+      "reference",
+      "type",
+      "status",
+      "fullName",
+      "phone",
+      "city",
+      "illustrative",
+      "isQuote",
+      "isBooking",
+      "submittedAt"
+    ],
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "reference": { "type": "string", "example": "DS-2026-00001" },
+      "type": { "$ref": "#/components/schemas/DanServiceEnquiryType" },
+      "status": { "$ref": "#/components/schemas/DanServiceEnquiryStatus" },
+      "fullName": { "type": "string" },
+      "phone": { "type": "string", "description": "Stored E.164", "example": "+966512345678" },
+      "email": { "type": "string", "nullable": true },
+      "city": { "type": "string" },
+      "businessName": { "type": "string", "nullable": true },
+      "productsAndQuantities": { "type": "string", "nullable": true },
+      "extraDetails": { "type": "string", "nullable": true },
+      "ideaAndGoals": { "type": "string", "nullable": true },
+      "budget": { "type": "string", "nullable": true },
+      "franchiseTypeAndLocation": { "type": "string", "nullable": true },
+      "preferredRole": { "type": "string", "nullable": true },
+      "experience": { "type": "string", "nullable": true },
+      "cvUrl": { "type": "string", "nullable": true },
+      "quantityKg": { "type": "number", "nullable": true },
+      "brewingMethod": { "type": "string", "nullable": true },
+      "preferredCrop": { "type": "string", "nullable": true },
+      "occasion": { "type": "string", "nullable": true },
+      "venue": { "type": "string", "nullable": true },
+      "startsAt": { "type": "string", "format": "date-time", "nullable": true },
+      "cupCount": { "type": "integer", "nullable": true },
+      "drinkProductIds": {
+        "type": "array",
+        "nullable": true,
+        "items": { "type": "string", "format": "uuid" }
+      },
+      "notes": { "type": "string", "nullable": true },
+      "cornerId": {
+        "allOf": [{ "$ref": "#/components/schemas/DanServiceCornerChoiceId" }],
+        "nullable": true
+      },
+      "sample": { "$ref": "#/components/schemas/DanServiceEnquirySampleSnapshot" },
+      "illustrative": { "type": "boolean" },
+      "isQuote": { "type": "boolean", "enum": [false] },
+      "isBooking": { "type": "boolean", "enum": [false] },
+      "submittedAt": { "type": "string", "format": "date-time" },
+      "updatedAt": { "type": "string", "format": "date-time", "nullable": true }
+    }
+  },
+  "DanServiceEnquiryListData": {
+    "type": "object",
+    "required": ["enquiries", "pagination"],
+    "properties": {
+      "enquiries": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServiceEnquiryPublic" }
+      },
+      "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
+    }
+  },
+  "DanServiceEnquiryListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServiceEnquiryListData" }
+    }
+  },
+  "DanServiceEnquiryDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "message": { "type": "string" },
+      "data": { "$ref": "#/components/schemas/DanServiceEnquiryPublic" }
+    }
+  },
+  "PatchDanServiceEnquiryStatusBody": {
+    "type": "object",
+    "required": ["status"],
+    "properties": {
+      "status": { "type": "string", "enum": ["IN_REVIEW", "CLOSED"] }
+    }
+  }
+}

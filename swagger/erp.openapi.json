@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe ERP API",
     "description": "Organization operational portal for ADMIN, MANAGER, and EMPLOYEE (email + password). Includes staff auth, branch/menu administration, and staff provisioning. Not the platform Super Admin.",
-    "version": "1.25.0"
+    "version": "1.27.0"
   },
   "servers": [
     {
@@ -59,6 +59,10 @@
     {
       "name": "AdminMembership",
       "description": "Staff membership lookup by scanned QR token (ADMIN/MANAGER/EMPLOYEE)"
+    },
+    {
+      "name": "DanServices",
+      "description": "Dan Services hub, catalogues, and enquiry APIs. Content responses are source English copy only — Flutter localizes. Sample prices are illustrative only. Roastery is not a pickup branch."
     }
   ],
   "paths": {
@@ -2595,6 +2599,255 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/services/enquiries": {
+      "get": {
+        "tags": [
+          "DanServices"
+        ],
+        "operationId": "listStaffDanServiceEnquiries",
+        "summary": "Staff inbox: list Dan Services enquiries",
+        "description": "Requires staff/admin bearerAuth (same as other ERP staff routes). Filters: type, status, page, limit. Not shown in customer screens.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DanServiceEnquiryType"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DanServiceEnquiryStatus"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated enquiries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServiceEnquiryListSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/staff/services/enquiries/{id}": {
+      "get": {
+        "tags": [
+          "DanServices"
+        ],
+        "operationId": "getStaffDanServiceEnquiryById",
+        "summary": "Staff inbox: get Dan Services enquiry detail",
+        "description": "Requires staff/admin bearerAuth.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Enquiry detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServiceEnquiryDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "DanServices"
+        ],
+        "operationId": "patchStaffDanServiceEnquiryStatus",
+        "summary": "Staff inbox: update enquiry status",
+        "description": "Requires staff/admin bearerAuth. Allowed transitions set status to IN_REVIEW or CLOSED.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchDanServiceEnquiryStatusBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated enquiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServiceEnquiryDetailSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
                 }
               }
             }
@@ -5339,6 +5592,369 @@
           },
           "data": {
             "$ref": "#/components/schemas/BranchSalesReport"
+          }
+        }
+      },
+      "DanServiceEnquiryType": {
+        "type": "string",
+        "enum": [
+          "SUPPLY",
+          "COLLABORATION",
+          "FRANCHISE",
+          "CAREERS",
+          "CROP_SUPPLY",
+          "CORNER",
+          "PACKAGE",
+          "SMALL_ORDER"
+        ]
+      },
+      "DanServiceEnquiryStatus": {
+        "type": "string",
+        "enum": [
+          "RECEIVED",
+          "IN_REVIEW",
+          "CLOSED"
+        ],
+        "description": "New enquiries start at RECEIVED"
+      },
+      "DanServiceSampleType": {
+        "type": "string",
+        "enum": [
+          "CROP",
+          "CORNER",
+          "PACKAGE"
+        ]
+      },
+      "DanServiceCornerChoiceId": {
+        "type": "string",
+        "enum": [
+          "dan-booth",
+          "custom",
+          "espresso",
+          "brew-bar",
+          "signature"
+        ]
+      },
+      "DanServicesMoney": {
+        "type": "string",
+        "description": "Decimal money string (same style as menu price)",
+        "example": "140.00",
+        "pattern": "^\\d+\\.\\d{2}$"
+      },
+      "DanServicesValidationErrorResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AuthErrorResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_ERROR"
+                ],
+                "example": "VALIDATION_ERROR"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Per-field validation messages",
+                "example": {
+                  "phone": "Invalid Saudi mobile number",
+                  "startsAt": "Must be strictly in the future"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DanServiceEnquirySampleSnapshot": {
+        "type": "object",
+        "nullable": true,
+        "required": [
+          "sampleType",
+          "sampleId",
+          "illustrative",
+          "isQuote",
+          "currencyCode"
+        ],
+        "properties": {
+          "sampleType": {
+            "$ref": "#/components/schemas/DanServiceSampleType"
+          },
+          "sampleId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "price": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DanServicesMoney"
+              }
+            ],
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string",
+            "enum": [
+              "SAR"
+            ]
+          },
+          "illustrative": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "isQuote": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "cornerId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DanServiceCornerChoiceId"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "DanServiceEnquiryPublic": {
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "type",
+          "status",
+          "fullName",
+          "phone",
+          "city",
+          "illustrative",
+          "isQuote",
+          "isBooking",
+          "submittedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string",
+            "example": "DS-2026-00001"
+          },
+          "type": {
+            "$ref": "#/components/schemas/DanServiceEnquiryType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DanServiceEnquiryStatus"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Stored E.164",
+            "example": "+966512345678"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string",
+            "nullable": true
+          },
+          "productsAndQuantities": {
+            "type": "string",
+            "nullable": true
+          },
+          "extraDetails": {
+            "type": "string",
+            "nullable": true
+          },
+          "ideaAndGoals": {
+            "type": "string",
+            "nullable": true
+          },
+          "budget": {
+            "type": "string",
+            "nullable": true
+          },
+          "franchiseTypeAndLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "preferredRole": {
+            "type": "string",
+            "nullable": true
+          },
+          "experience": {
+            "type": "string",
+            "nullable": true
+          },
+          "cvUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantityKg": {
+            "type": "number",
+            "nullable": true
+          },
+          "brewingMethod": {
+            "type": "string",
+            "nullable": true
+          },
+          "preferredCrop": {
+            "type": "string",
+            "nullable": true
+          },
+          "occasion": {
+            "type": "string",
+            "nullable": true
+          },
+          "venue": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cupCount": {
+            "type": "integer",
+            "nullable": true
+          },
+          "drinkProductIds": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "cornerId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DanServiceCornerChoiceId"
+              }
+            ],
+            "nullable": true
+          },
+          "sample": {
+            "$ref": "#/components/schemas/DanServiceEnquirySampleSnapshot"
+          },
+          "illustrative": {
+            "type": "boolean"
+          },
+          "isQuote": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "isBooking": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "DanServiceEnquiryListData": {
+        "type": "object",
+        "required": [
+          "enquiries",
+          "pagination"
+        ],
+        "properties": {
+          "enquiries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DanServiceEnquiryPublic"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/CustomerMenuPagination"
+          }
+        }
+      },
+      "DanServiceEnquiryListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServiceEnquiryListData"
+          }
+        }
+      },
+      "DanServiceEnquiryDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServiceEnquiryPublic"
+          }
+        }
+      },
+      "PatchDanServiceEnquiryStatusBody": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "IN_REVIEW",
+              "CLOSED"
+            ]
           }
         }
       }

@@ -18,6 +18,8 @@ import {
   customerLoyaltyRoutes,
   customerCupRewardsRoutes,
   customerOrdersRoutes,
+  customerServicesRoutes,
+  staffServicesRoutes,
   healthRoutes,
 } from './routes';
 import { mountSwaggerUi } from './swagger/swaggerUi';
@@ -52,6 +54,8 @@ app.use('/api/me/device-tokens', customerDeviceTokensRoutes);
 app.use('/api/me/notification-preferences', customerNotificationPreferencesRoutes);
 app.use('/api/loyalty', customerLoyaltyRoutes);
 app.use('/api/cup-rewards', customerCupRewardsRoutes);
+app.use('/api/customer/services', customerServicesRoutes);
+app.use('/api/staff/services', staffServicesRoutes);
 app.use('/api/admin/branches', adminBranchesRoutes);
 app.use('/api/admin/orders', adminOrdersRoutes);
 app.use('/api/admin/categories', adminCategoriesRoutes);

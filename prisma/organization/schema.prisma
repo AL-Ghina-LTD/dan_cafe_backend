@@ -72,6 +72,7 @@ model OrganizationUser {
   customerDeviceTokens           CustomerDeviceToken[]  @relation("CustomerDeviceTokens")
   notificationPreference         CustomerNotificationPreference?
   notificationOutbox             NotificationOutbox[]   @relation("CustomerNotificationOutbox")
+  danServiceEnquiries            DanServiceEnquiry[]    @relation("CustomerDanServiceEnquiries")
 
   @@index([status])
   @@map("users")
@@ -743,4 +744,80 @@ model CupRewardGrant {
 
   @@index([customerUserId, status, earnedAt])
   @@map("cup_reward_grants")
+}
+
+enum DanServiceEnquiryType {
+  SUPPLY
+  COLLABORATION
+  FRANCHISE
+  CAREERS
+  CROP_SUPPLY
+  CORNER
+  PACKAGE
+  SMALL_ORDER
+}
+
+enum DanServiceEnquiryStatus {
+  RECEIVED
+  IN_REVIEW
+  CLOSED
+}
+
+enum DanServiceSampleType {
+  CROP
+  CORNER
+  PACKAGE
+}
+
+/// Customer / staff Dan Services enquiry submissions (not orders, bookings, or payments).
+model DanServiceEnquiry {
+  id              String                  @id @default(uuid()) @db.Uuid
+  reference       String                  @unique @db.VarChar(32)
+  customerUserId  String                  @map("customer_user_id") @db.Uuid
+  type            DanServiceEnquiryType
+  status          DanServiceEnquiryStatus @default(RECEIVED)
+
+  fullName        String                  @map("full_name") @db.VarChar(200)
+  phoneE164       String                  @map("phone_e164") @db.VarChar(20)
+  email           String?                 @db.VarChar(200)
+  city            String                  @db.VarChar(120)
+
+  businessName               String? @map("business_name") @db.VarChar(200)
+  productsAndQuantities      String? @map("products_and_quantities") @db.Text
+  extraDetails               String? @map("extra_details") @db.Text
+  ideaAndGoals               String? @map("idea_and_goals") @db.Text
+  budget                     String? @db.VarChar(200)
+  franchiseTypeAndLocation   String? @map("franchise_type_and_location") @db.Text
+  preferredRole              String? @map("preferred_role") @db.VarChar(200)
+  experience                 String? @db.Text
+  cvUrl                      String? @map("cv_url") @db.VarChar(500)
+  quantityKg                 Decimal? @map("quantity_kg") @db.Decimal(12, 3)
+  brewingMethod              String? @map("brewing_method") @db.VarChar(200)
+  preferredCrop              String? @map("preferred_crop") @db.VarChar(200)
+
+  occasion         String?   @db.VarChar(300)
+  venue            String?   @db.VarChar(500)
+  startsAt         DateTime? @map("starts_at") @db.Timestamptz(3)
+  cupCount         Int?      @map("cup_count")
+  drinkProductIds  String[]  @default([]) @map("drink_product_ids") @db.Uuid
+  notes            String?   @db.Text
+  cornerId         String?   @map("corner_id") @db.VarChar(64)
+
+  sampleType       DanServiceSampleType? @map("sample_type")
+  sampleId         String?               @map("sample_id") @db.VarChar(64)
+  sampleSnapshot   Json?                 @map("sample_snapshot") @db.JsonB
+
+  illustrative     Boolean   @default(true)
+  isQuote          Boolean   @default(false) @map("is_quote")
+  isBooking        Boolean   @default(false) @map("is_booking")
+
+  submittedAt      DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation("CustomerDanServiceEnquiries", fields: [customerUserId], references: [id], onDelete: Cascade)
+
+  @@index([customerUserId, submittedAt(sort: Desc)])
+  @@index([type, status, submittedAt(sort: Desc)])
+  @@index([status, submittedAt(sort: Desc)])
+  @@map("dan_service_enquiries")
 }

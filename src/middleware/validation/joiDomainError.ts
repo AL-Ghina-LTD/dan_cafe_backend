@@ -11,6 +11,7 @@ import { MembershipError, type MembershipErrorCode } from '../../modules/members
 import { MenuError, type MenuErrorCode } from '../../modules/menu/errors';
 import { OrderError, type OrderErrorCode } from '../../modules/orders/errors';
 import { StockError, type StockErrorCode } from '../../modules/stock/errors';
+import { DanServicesError, type DanServicesErrorCode } from '../../modules/danServices/errors';
 import { StaffError, type StaffErrorCode } from '../../modules/staff/errors';
 
 export type ValidationDomain =
@@ -25,7 +26,8 @@ export type ValidationDomain =
   | 'loyalty'
   | 'orders'
   | 'staff'
-  | 'stock';
+  | 'stock'
+  | 'danServices';
 
 function messageFromDetail(detail: ValidationErrorItem): string {
   if (detail.type === 'object.min' && detail.context?.limit === 1) {
@@ -166,6 +168,18 @@ export function throwFromJoiError(
     );
   }
 
+  if (domain === 'danServices') {
+    const fields = pathKey ? { [pathKey]: message } : undefined;
+    throw new DanServicesError(
+      ((detail.context?.danServicesCode as DanServicesErrorCode | undefined) ??
+        (defaultCode as DanServicesErrorCode | undefined) ??
+        'VALIDATION_ERROR') as DanServicesErrorCode,
+      400,
+      message,
+      fields,
+    );
+  }
+
   throw new AuthError(
     ((detail.context?.authCode as AuthErrorCode | undefined) ??
       (defaultCode as AuthErrorCode | undefined) ??
@@ -216,6 +230,9 @@ function throwGeneric(domain: ValidationDomain, code: string, message: string): 
   }
   if (domain === 'stock') {
     throw new StockError(code as StockErrorCode, 400, message);
+  }
+  if (domain === 'danServices') {
+    throw new DanServicesError(code as DanServicesErrorCode, 400, message);
   }
   throw new AuthError(code as AuthErrorCode, 400, message);
 }

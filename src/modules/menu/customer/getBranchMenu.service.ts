@@ -24,6 +24,7 @@ export async function getCustomerBranchMenu(input: {
   limit?: number;
   search?: string;
   categoryId?: string;
+  excludeCategoryCodes?: string[];
 }): Promise<CustomerBranchMenu> {
   const branchId = parseBranchIdParam(input.branchIdParam);
   const page = normalizeListPage(input.page);
@@ -31,6 +32,10 @@ export async function getCustomerBranchMenu(input: {
   const skip = (page - 1) * limit;
   const search = normalizeCustomerMenuSearch(input.search);
   const categoryId = input.categoryId?.trim() || undefined;
+  const excludeCategoryCodes =
+    input.excludeCategoryCodes && input.excludeCategoryCodes.length > 0
+      ? input.excludeCategoryCodes
+      : undefined;
 
   const branch = await input.organizationPrisma.branch.findFirst({
     where: { id: branchId, status: BranchStatus.ACTIVE },
@@ -40,7 +45,12 @@ export async function getCustomerBranchMenu(input: {
     throw new BranchError('BRANCH_NOT_FOUND', 404, 'Branch not found');
   }
 
-  const where = buildCustomerBranchOfferingWhere({ branchId, categoryId, search });
+  const where = buildCustomerBranchOfferingWhere({
+    branchId,
+    categoryId,
+    search,
+    excludeCategoryCodes,
+  });
 
   const [total, offerings] = await Promise.all([
     input.organizationPrisma.branchProduct.count({ where }),

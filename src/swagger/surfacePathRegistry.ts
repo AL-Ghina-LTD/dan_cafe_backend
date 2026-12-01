@@ -31,6 +31,20 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/orders/{orderId}/cancel': ['customer'],
   '/api/orders/{orderId}/cancellation-request': ['customer'],
 
+  '/api/customer/services': ['customer'],
+  '/api/customer/services/business': ['customer'],
+  '/api/customer/services/roastery': ['customer'],
+  '/api/customer/services/crops': ['customer'],
+  '/api/customer/services/crops/{id}': ['customer'],
+  '/api/customer/services/hospitality': ['customer'],
+  '/api/customer/services/corners': ['customer'],
+  '/api/customer/services/corners/{id}': ['customer'],
+  '/api/customer/services/corner-choices': ['customer'],
+  '/api/customer/services/packages': ['customer'],
+  '/api/customer/services/packages/{id}': ['customer'],
+  '/api/customer/services/enquiries': ['customer'],
+  '/api/customer/services/enquiries/{id}': ['customer'],
+
   '/api/auth/staff/login': ['erp'],
   '/api/auth/staff/me': ['erp'],
 
@@ -70,6 +84,9 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/admin/settings/geofence': ['erp'],
   '/api/admin/membership/lookup': ['erp'],
   '/api/admin/reports/branch-sales': ['erp'],
+
+  '/api/staff/services/enquiries': ['erp'],
+  '/api/staff/services/enquiries/{id}': ['erp'],
 };
 
 export function pathsForSurface(surface: SwaggerSurfaceId): string[] {
