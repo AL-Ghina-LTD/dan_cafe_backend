@@ -1,0 +1,576 @@
+{
+  "tag": {
+    "name": "DanServicesAdmin",
+    "description": "Dan Services catalogue management (organization ADMIN). Roastery GET also allows MANAGER."
+  },
+  "paths": {
+    "/api/admin/dan-services/roastery": {
+      "get": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "getAdminDanServicesRoastery",
+        "summary": "Admin roastery detail",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Roastery with hours",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminRoasterySuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      },
+      "put": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "putAdminDanServicesRoastery",
+        "summary": "Update roastery, hours and display lines",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PutAdminDanServicesRoasteryBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated roastery",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminRoasterySuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesValidationErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops": {
+      "get": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "getAdminDanServicesCrops",
+        "summary": "List crops (admin includes inactive)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated crops",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCropListSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops/{id}": {
+      "put": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "putAdminDanServicesCrop",
+        "summary": "Upsert crop by stable id",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PutAdminDanServicesCropBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Crop saved",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCropDetailSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesValidationErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops/{id}/status": {
+      "patch": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "patchAdminDanServicesCropStatus",
+        "summary": "Activate or deactivate crop",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MenuIsActiveBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated crop",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCropDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops-page": {
+      "get": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "getAdminDanServicesCropsPage",
+        "summary": "Crops listing page copy",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Crops page",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesCropsPageSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      },
+      "put": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "putAdminDanServicesCropsPage",
+        "summary": "Update crops listing page copy",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PutAdminDanServicesCropsPageBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesCropsPageSuccess" }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesValidationErrorResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corners": {
+      "get": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "getAdminDanServicesCorners",
+        "summary": "List corners",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated corners",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCornerListSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corners/{id}": {
+      "put": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "putAdminDanServicesCorner",
+        "summary": "Upsert corner",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PutAdminDanServicesCornerBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Corner saved",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCornerDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corners/{id}/status": {
+      "patch": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "patchAdminDanServicesCornerStatus",
+        "summary": "Corner active status",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MenuIsActiveBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCornerDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corner-choices": {
+      "get": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "getAdminDanServicesCornerChoices",
+        "summary": "List corner choices",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "responses": {
+          "200": {
+            "description": "Choices",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCornerChoicesSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corner-choices/{id}": {
+      "put": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "putAdminDanServicesCornerChoice",
+        "summary": "Upsert corner choice",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PutAdminDanServicesCornerChoiceBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Choice saved",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCornerChoiceDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corner-choices/{id}/status": {
+      "patch": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "patchAdminDanServicesCornerChoiceStatus",
+        "summary": "Choice active status",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MenuIsActiveBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminCornerChoiceDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/packages": {
+      "get": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "getAdminDanServicesPackages",
+        "summary": "List packages",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated packages",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminPackageListSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/packages/{id}": {
+      "put": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "putAdminDanServicesPackage",
+        "summary": "Upsert package",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PutAdminDanServicesPackageBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Package saved",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminPackageDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/packages/{id}/status": {
+      "patch": {
+        "tags": ["DanServicesAdmin"],
+        "operationId": "patchAdminDanServicesPackageStatus",
+        "summary": "Package active status",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MenuIsActiveBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DanServicesAdminPackageDetailSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthErrorResponse" } } }
+          }
+        }
+      }
+    }
+  }
+}

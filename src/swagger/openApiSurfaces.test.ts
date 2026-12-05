@@ -38,6 +38,11 @@ describe('OpenAPI multi-surface Swagger', () => {
     }
   });
 
+  it('Master OpenAPI version is 1.29.0', () => {
+    const master = loadMasterOpenApiDocument();
+    assert.equal(master.info.version, '1.29.0');
+  });
+
   it('Customer contains customer APIs and excludes admin staff CRUD', () => {
     const paths = Object.keys(getSurfaceOpenApiDocument('customer').paths);
     assert.ok(paths.includes('/api/auth/customer/otp/request'));

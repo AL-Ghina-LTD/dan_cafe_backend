@@ -4,6 +4,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client-organization';
 import { Pool } from 'pg';
 
+import { seedDanServicesCatalogue } from '../../src/modules/danServices/catalogue/seedCatalogue';
 import { seedBootstrapOrganizationAdmin } from './seedBootstrapAdmin';
 
 /** Organization role keys (AUTH-2) ù idempotent seed on `roles.key`. */
@@ -140,6 +141,7 @@ async function main(): Promise<void> {
   }
 
   await seedDevelopmentBranchesIfEnabled();
+  await seedDanServicesCatalogue(prisma);
   await seedBootstrapOrganizationAdmin(prisma);
 }
 

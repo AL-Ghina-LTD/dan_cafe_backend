@@ -73,6 +73,7 @@ model OrganizationUser {
   notificationPreference         CustomerNotificationPreference?
   notificationOutbox             NotificationOutbox[]   @relation("CustomerNotificationOutbox")
   danServiceEnquiries            DanServiceEnquiry[]    @relation("CustomerDanServiceEnquiries")
+  danServiceEnquiryIdempotencyKeys DanServiceEnquiryIdempotencyKey[]
 
   @@index([status])
   @@map("users")
@@ -746,6 +747,197 @@ model CupRewardGrant {
   @@map("cup_reward_grants")
 }
 
+enum DanServiceWeekday {
+  SUNDAY
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+}
+
+/// Per-tenant Dan Services catalogue and roastery content (bilingual, admin-managed).
+model DanServiceRoastery {
+  id                    String   @id @default("roastery") @db.VarChar(32)
+  titleEn               String   @map("title_en") @db.VarChar(200)
+  titleAr               String   @map("title_ar") @db.VarChar(200)
+  headlineEn            String   @map("headline_en") @db.VarChar(500)
+  headlineAr            String   @map("headline_ar") @db.VarChar(500)
+  sublineEn             String   @map("subline_en") @db.VarChar(500)
+  sublineAr             String   @map("subline_ar") @db.VarChar(500)
+  googleListingNameEn   String   @map("google_listing_name_en") @db.VarChar(255)
+  googleListingNameAr   String   @map("google_listing_name_ar") @db.VarChar(255)
+  addressEn             String   @map("address_en") @db.VarChar(500)
+  addressAr             String   @map("address_ar") @db.VarChar(500)
+  phoneE164             String   @map("phone_e164") @db.VarChar(20)
+  phoneDisplay          String   @map("phone_display") @db.VarChar(32)
+  latitude              Decimal  @db.Decimal(10, 7)
+  longitude             Decimal  @db.Decimal(10, 7)
+  mapsUrl               String   @map("maps_url") @db.VarChar(500)
+  timezone              String   @default("Asia/Riyadh") @db.VarChar(64)
+  sourceCheckedOn       String?  @map("source_checked_on") @db.VarChar(16)
+  sourceNoteEn          String?  @map("source_note_en") @db.Text
+  sourceNoteAr          String?  @map("source_note_ar") @db.Text
+  noticeEn              String   @map("notice_en") @db.Text
+  noticeAr              String   @map("notice_ar") @db.Text
+  isActive              Boolean  @default(true) @map("is_active")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  hours                 DanServiceRoasteryHour[]
+  hoursDisplayLines     DanServiceRoasteryHoursDisplayLine[]
+
+  @@map("dan_service_roasteries")
+}
+
+model DanServiceRoasteryHour {
+  id         String            @id @default(uuid()) @db.Uuid
+  roasteryId String            @default("roastery") @map("roastery_id") @db.VarChar(32)
+  day        DanServiceWeekday
+  closed     Boolean           @default(false)
+  open       String?           @db.VarChar(5)
+  close      String?           @db.VarChar(5)
+  sortOrder  Int               @default(0) @map("sort_order")
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roastery DanServiceRoastery @relation(fields: [roasteryId], references: [id], onDelete: Cascade)
+
+  @@unique([roasteryId, day])
+  @@map("dan_service_roastery_hours")
+}
+
+model DanServiceRoasteryHoursDisplayLine {
+  id         String   @id @default(uuid()) @db.Uuid
+  roasteryId String   @default("roastery") @map("roastery_id") @db.VarChar(32)
+  textEn     String   @map("text_en") @db.VarChar(200)
+  textAr     String   @map("text_ar") @db.VarChar(200)
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roastery DanServiceRoastery @relation(fields: [roasteryId], references: [id], onDelete: Cascade)
+
+  @@index([roasteryId, sortOrder])
+  @@map("dan_service_roastery_hours_display_lines")
+}
+
+model DanServiceCrop {
+  id            String   @id @db.VarChar(64)
+  nameEn        String   @map("name_en") @db.VarChar(200)
+  nameAr        String   @map("name_ar") @db.VarChar(200)
+  processEn     String   @map("process_en") @db.VarChar(200)
+  processAr     String   @map("process_ar") @db.VarChar(200)
+  roastEn       String   @map("roast_en") @db.VarChar(200)
+  roastAr       String   @map("roast_ar") @db.VarChar(200)
+  notesEn       String   @map("notes_en") @db.Text
+  notesAr       String   @map("notes_ar") @db.Text
+  brewEn        String   @map("brew_en") @db.VarChar(200)
+  brewAr        String   @map("brew_ar") @db.VarChar(200)
+  form          String   @default("WHOLE_BEAN") @db.VarChar(32)
+  packWeightKg  Decimal  @default(1) @map("pack_weight_kg") @db.Decimal(8, 3)
+  price         Decimal  @db.Decimal(12, 2)
+  currencyCode  String   @default("SAR") @map("currency_code") @db.VarChar(8)
+  illustrative  Boolean  @default(true)
+  priceLineEn   String   @map("price_line_en") @db.VarChar(255)
+  priceLineAr   String   @map("price_line_ar") @db.VarChar(255)
+  packLineEn    String   @map("pack_line_en") @db.VarChar(255)
+  packLineAr    String   @map("pack_line_ar") @db.VarChar(255)
+  disclaimerEn  String   @map("disclaimer_en") @db.Text
+  disclaimerAr  String   @map("disclaimer_ar") @db.Text
+  sortOrder     Int      @default(0) @map("sort_order")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive, sortOrder])
+  @@map("dan_service_crops")
+}
+
+model DanServiceCorner {
+  id               String   @id @db.VarChar(64)
+  nameEn           String   @map("name_en") @db.VarChar(200)
+  nameAr           String   @map("name_ar") @db.VarChar(200)
+  sizeEn           String   @map("size_en") @db.VarChar(64)
+  sizeAr           String   @map("size_ar") @db.VarChar(64)
+  setupEn          String   @map("setup_en") @db.VarChar(500)
+  setupAr          String   @map("setup_ar") @db.VarChar(500)
+  detailEn         String   @map("detail_en") @db.Text
+  detailAr         String   @map("detail_ar") @db.Text
+  baristas         Int      @default(1)
+  price            Decimal  @db.Decimal(12, 2)
+  currencyCode     String   @default("SAR") @map("currency_code") @db.VarChar(8)
+  illustrative     Boolean  @default(true)
+  noticeEn         String   @map("notice_en") @db.Text
+  noticeAr         String   @map("notice_ar") @db.Text
+  conceptNoticeEn  String   @map("concept_notice_en") @db.Text
+  conceptNoticeAr  String   @map("concept_notice_ar") @db.Text
+  sortOrder        Int      @default(0) @map("sort_order")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  packages DanServicePackage[]
+
+  @@index([isActive, sortOrder])
+  @@map("dan_service_corners")
+}
+
+model DanServiceCornerChoice {
+  id           String   @id @db.VarChar(64)
+  nameEn       String   @map("name_en") @db.VarChar(200)
+  nameAr       String   @map("name_ar") @db.VarChar(200)
+  priced       Boolean  @default(false)
+  price        Decimal? @db.Decimal(12, 2)
+  currencyCode String?  @map("currency_code") @db.VarChar(8)
+  sortOrder    Int      @default(0) @map("sort_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isActive, sortOrder])
+  @@map("dan_service_corner_choices")
+}
+
+model DanServicePackage {
+  id              String   @id @db.VarChar(64)
+  nameEn          String   @map("name_en") @db.VarChar(200)
+  nameAr          String   @map("name_ar") @db.VarChar(200)
+  cups            Int
+  hours           Int
+  baristas        Int      @default(1)
+  cornerId        String   @map("corner_id") @db.VarChar(64)
+  price           Decimal  @db.Decimal(12, 2)
+  currencyCode    String   @default("SAR") @map("currency_code") @db.VarChar(8)
+  illustrative    Boolean  @default(true)
+  noticeEn        String   @map("notice_en") @db.Text
+  noticeAr        String   @map("notice_ar") @db.Text
+  conceptNoticeEn String   @map("concept_notice_en") @db.Text
+  conceptNoticeAr String   @map("concept_notice_ar") @db.Text
+  sortOrder       Int      @default(0) @map("sort_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  corner DanServiceCorner @relation(fields: [cornerId], references: [id], onDelete: Restrict)
+
+  @@index([isActive, sortOrder])
+  @@index([cornerId])
+  @@map("dan_service_packages")
+}
+
+model DanServiceCropsPage {
+  id         String   @id @default("crops-page") @db.VarChar(32)
+  titleEn    String   @map("title_en") @db.VarChar(200)
+  titleAr    String   @map("title_ar") @db.VarChar(200)
+  headlineEn String   @map("headline_en") @db.VarChar(500)
+  headlineAr String   @map("headline_ar") @db.VarChar(500)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("dan_service_crops_pages")
+}
+
 enum DanServiceEnquiryType {
   SUPPLY
   COLLABORATION
@@ -815,9 +1007,28 @@ model DanServiceEnquiry {
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   customer OrganizationUser @relation("CustomerDanServiceEnquiries", fields: [customerUserId], references: [id], onDelete: Cascade)
+  idempotencyKey DanServiceEnquiryIdempotencyKey?
 
   @@index([customerUserId, submittedAt(sort: Desc)])
   @@index([type, status, submittedAt(sort: Desc)])
   @@index([status, submittedAt(sort: Desc)])
+  @@index([reference])
+  @@index([fullName])
+  @@index([phoneE164])
   @@map("dan_service_enquiries")
+}
+
+model DanServiceEnquiryIdempotencyKey {
+  id                 String   @id @default(uuid()) @db.Uuid
+  customerUserId     String   @map("customer_user_id") @db.Uuid
+  idempotencyKey     String   @map("idempotency_key") @db.VarChar(128)
+  requestFingerprint String   @map("request_fingerprint") @db.Char(64)
+  enquiryId          String   @unique @map("enquiry_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer OrganizationUser  @relation(fields: [customerUserId], references: [id], onDelete: Cascade)
+  enquiry  DanServiceEnquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@unique([customerUserId, idempotencyKey])
+  @@map("dan_service_enquiry_idempotency_keys")
 }

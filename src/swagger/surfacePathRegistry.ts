@@ -87,6 +87,21 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
 
   '/api/staff/services/enquiries': ['erp'],
   '/api/staff/services/enquiries/{id}': ['erp'],
+
+  '/api/admin/dan-services/roastery': ['erp'],
+  '/api/admin/dan-services/crops': ['erp'],
+  '/api/admin/dan-services/crops/{id}': ['erp'],
+  '/api/admin/dan-services/crops/{id}/status': ['erp'],
+  '/api/admin/dan-services/crops-page': ['erp'],
+  '/api/admin/dan-services/corners': ['erp'],
+  '/api/admin/dan-services/corners/{id}': ['erp'],
+  '/api/admin/dan-services/corners/{id}/status': ['erp'],
+  '/api/admin/dan-services/corner-choices': ['erp'],
+  '/api/admin/dan-services/corner-choices/{id}': ['erp'],
+  '/api/admin/dan-services/corner-choices/{id}/status': ['erp'],
+  '/api/admin/dan-services/packages': ['erp'],
+  '/api/admin/dan-services/packages/{id}': ['erp'],
+  '/api/admin/dan-services/packages/{id}/status': ['erp'],
 };
 
 export function pathsForSurface(surface: SwaggerSurfaceId): string[] {

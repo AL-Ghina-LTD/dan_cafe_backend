@@ -16,7 +16,7 @@ import {
 
 const router = Router();
 
-const requireStaff = requireRoleMiddleware('ADMIN', 'MANAGER', 'EMPLOYEE');
+const requireStaff = requireRoleMiddleware('ADMIN', 'MANAGER');
 
 router.get(
   '/enquiries',

@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe API",
     "description": "Backend API for Dan Cafe customer mobile app. Customer authentication is phone OTP only. Tenant-scoped auth routes require organization resolution (production: API hostname; local dev: X-Organization-Slug header). Dan Services content and enquiry APIs live under /api/customer/services and /api/staff/services (tag DanServices). Sample catalogue prices are illustrative only.",
-    "version": "1.27.0"
+    "version": "1.29.0"
   },
   "servers": [
     {
@@ -83,6 +83,10 @@
     {
       "name": "DanServices",
       "description": "Dan Services hub, catalogues, and enquiry APIs. Content responses are source English copy only — Flutter localizes. Sample prices are illustrative only. Roastery is not a pickup branch."
+    },
+    {
+      "name": "DanServicesAdmin",
+      "description": "Admin catalogue management for Dan Services"
     }
   ],
   "paths": {
@@ -4975,6 +4979,16 @@
               "maximum": 50,
               "default": 20
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Search by reference, customer name, or phone"
           }
         ],
         "responses": {
@@ -5044,7 +5058,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DanServiceEnquiryDetailSuccess"
+                  "$ref": "#/components/schemas/DanServiceEnquiryStaffDetailSuccess"
                 }
               }
             }
@@ -5123,7 +5137,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DanServiceEnquiryDetailSuccess"
+                  "$ref": "#/components/schemas/DanServiceEnquiryStaffDetailSuccess"
                 }
               }
             }
@@ -5160,6 +5174,1070 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/roastery": {
+      "get": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "getAdminDanServicesRoastery",
+        "summary": "Admin roastery detail",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Roastery with hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminRoasterySuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "putAdminDanServicesRoastery",
+        "summary": "Update roastery, hours and display lines",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAdminDanServicesRoasteryBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated roastery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminRoasterySuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops": {
+      "get": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "getAdminDanServicesCrops",
+        "summary": "List crops (admin includes inactive)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated crops",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCropListSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops/{id}": {
+      "put": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "putAdminDanServicesCrop",
+        "summary": "Upsert crop by stable id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAdminDanServicesCropBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Crop saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCropDetailSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops/{id}/status": {
+      "patch": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "patchAdminDanServicesCropStatus",
+        "summary": "Activate or deactivate crop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuIsActiveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated crop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCropDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/crops-page": {
+      "get": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "getAdminDanServicesCropsPage",
+        "summary": "Crops listing page copy",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Crops page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesCropsPageSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "putAdminDanServicesCropsPage",
+        "summary": "Update crops listing page copy",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAdminDanServicesCropsPageBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesCropsPageSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corners": {
+      "get": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "getAdminDanServicesCorners",
+        "summary": "List corners",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated corners",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCornerListSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corners/{id}": {
+      "put": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "putAdminDanServicesCorner",
+        "summary": "Upsert corner",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAdminDanServicesCornerBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Corner saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCornerDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corners/{id}/status": {
+      "patch": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "patchAdminDanServicesCornerStatus",
+        "summary": "Corner active status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuIsActiveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCornerDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corner-choices": {
+      "get": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "getAdminDanServicesCornerChoices",
+        "summary": "List corner choices",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Choices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCornerChoicesSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corner-choices/{id}": {
+      "put": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "putAdminDanServicesCornerChoice",
+        "summary": "Upsert corner choice",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAdminDanServicesCornerChoiceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Choice saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCornerChoiceDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/corner-choices/{id}/status": {
+      "patch": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "patchAdminDanServicesCornerChoiceStatus",
+        "summary": "Choice active status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuIsActiveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminCornerChoiceDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/packages": {
+      "get": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "getAdminDanServicesPackages",
+        "summary": "List packages",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated packages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminPackageListSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/packages/{id}": {
+      "put": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "putAdminDanServicesPackage",
+        "summary": "Upsert package",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAdminDanServicesPackageBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Package saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminPackageDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/dan-services/packages/{id}/status": {
+      "patch": {
+        "tags": [
+          "DanServicesAdmin"
+        ],
+        "operationId": "patchAdminDanServicesPackageStatus",
+        "summary": "Package active status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuIsActiveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanServicesAdminPackageDetailSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -9305,10 +10383,20 @@
         ]
       },
       "DanServicesMoney": {
-        "type": "string",
-        "description": "Decimal money string (same style as menu price)",
-        "example": "140.00",
-        "pattern": "^\\d+\\.\\d{2}$"
+        "description": "Non-negative illustrative money (SAR). Requests accept a number or string with an optional decimal (0–2 fraction digits), e.g. 150, 150.5, \"140.00\". Normalized to a two-decimal string. Responses use two decimals (e.g. \"150.00\").",
+        "oneOf": [
+          {
+            "type": "number",
+            "minimum": 0,
+            "example": 150
+          },
+          {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,2})?$",
+            "example": "140.00"
+          }
+        ],
+        "example": "140.00"
       },
       "DanServicesValidationErrorResponse": {
         "allOf": [
@@ -9344,8 +10432,10 @@
         "type": "object",
         "required": [
           "code",
-          "title",
-          "meta"
+          "titleEn",
+          "titleAr",
+          "metaEn",
+          "metaAr"
         ],
         "properties": {
           "code": {
@@ -9357,10 +10447,20 @@
               "CAREERS"
             ]
           },
-          "title": {
+          "titleEn": {
             "type": "string"
           },
-          "meta": {
+          "titleAr": {
+            "type": "string"
+          },
+          "shortTitleAr": {
+            "type": "string",
+            "description": "Optional shorter Arabic title (e.g. hospitality)"
+          },
+          "metaEn": {
+            "type": "string"
+          },
+          "metaAr": {
             "type": "string"
           }
         }
@@ -9369,43 +10469,72 @@
         "type": "object",
         "required": [
           "imagePath",
-          "eyebrow",
-          "title",
-          "subtitle",
-          "headline",
-          "subline",
-          "footer",
+          "eyebrowEn",
+          "eyebrowAr",
+          "titleEn",
+          "titleAr",
+          "subtitleEn",
+          "subtitleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
+          "footerEn",
+          "footerAr",
           "sections"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "imagePath": {
             "type": "string",
             "example": "assets/images/services/dan_services_menu_bw.png"
           },
-          "eyebrow": {
+          "eyebrowEn": {
             "type": "string",
             "example": "BEYOND THE CUP"
           },
-          "title": {
+          "eyebrowAr": {
+            "type": "string",
+            "example": "أكثر من قهوة"
+          },
+          "titleEn": {
             "type": "string",
             "example": "Dan Services"
           },
-          "subtitle": {
+          "titleAr": {
+            "type": "string",
+            "example": "خدمات دان"
+          },
+          "subtitleEn": {
             "type": "string",
             "example": "Business, roastery, events & careers"
           },
-          "headline": {
+          "subtitleAr": {
+            "type": "string",
+            "example": "الأعمال، المحمصة، الضيافة والتوظيف"
+          },
+          "headlineEn": {
             "type": "string",
             "example": "Dan, for every occasion."
           },
-          "subline": {
+          "headlineAr": {
+            "type": "string",
+            "example": "دان، لكل مناسبة."
+          },
+          "sublineEn": {
             "type": "string",
             "example": "For your business, your gathering and your next career move."
           },
-          "footer": {
+          "sublineAr": {
+            "type": "string",
+            "example": "لأعمالك، لمناسبتك، ولخطوتك المهنية القادمة."
+          },
+          "footerEn": {
             "type": "string",
             "example": "These are preview forms. They do not send information or create a booking."
+          },
+          "footerAr": {
+            "type": "string",
+            "example": "هذه نماذج تجريبية. لا تُرسل أي معلومات ولا تُنشئ حجزًا."
           },
           "sections": {
             "type": "array",
@@ -9437,32 +10566,47 @@
           "success": true,
           "data": {
             "imagePath": "assets/images/services/dan_services_menu_bw.png",
-            "eyebrow": "BEYOND THE CUP",
-            "title": "Dan Services",
-            "subtitle": "Business, roastery, events & careers",
-            "headline": "Dan, for every occasion.",
-            "subline": "For your business, your gathering and your next career move.",
-            "footer": "These are preview forms. They do not send information or create a booking.",
+            "eyebrowEn": "BEYOND THE CUP",
+            "eyebrowAr": "أكثر من قهوة",
+            "titleEn": "Dan Services",
+            "titleAr": "خدمات دان",
+            "subtitleEn": "Business, roastery, events & careers",
+            "subtitleAr": "الأعمال، المحمصة، الضيافة والتوظيف",
+            "headlineEn": "Dan, for every occasion.",
+            "headlineAr": "دان، لكل مناسبة.",
+            "sublineEn": "For your business, your gathering and your next career move.",
+            "sublineAr": "لأعمالك، لمناسبتك، ولخطوتك المهنية القادمة.",
+            "footerEn": "These are preview forms. They do not send information or create a booking.",
+            "footerAr": "هذه نماذج تجريبية. لا تُرسل أي معلومات ولا تُنشئ حجزًا.",
             "sections": [
               {
                 "code": "BUSINESS",
-                "title": "For business",
-                "meta": "Supply · collaboration · franchise"
+                "titleEn": "For business",
+                "titleAr": "للأعمال",
+                "metaEn": "Supply · collaboration · franchise",
+                "metaAr": "طلب توريد · تعاون · فرنشايز"
               },
               {
                 "code": "ROASTERY",
-                "title": "The roastery",
-                "meta": "Our roastery · crops · coffee supply"
+                "titleEn": "The roastery",
+                "titleAr": "المحمصة",
+                "metaEn": "Our roastery · crops · coffee supply",
+                "metaAr": "عن المحمصة · المحاصيل · طلب توريد القهوة"
               },
               {
                 "code": "HOSPITALITY",
-                "title": "Hospitality & events",
-                "meta": "Dan booth · tailored package · small orders"
+                "titleEn": "Hospitality & events",
+                "titleAr": "الضيافة والحفلات الخارجية",
+                "shortTitleAr": "الضيافة والمناسبات",
+                "metaEn": "Dan booth · tailored package · small orders",
+                "metaAr": "بوث دان · باقة مخصصة · طلبات صغيرة"
               },
               {
                 "code": "CAREERS",
-                "title": "Careers",
-                "meta": "Introduce yourself and your experience"
+                "titleEn": "Careers",
+                "titleAr": "التوظيف",
+                "metaEn": "Introduce yourself and your experience",
+                "metaAr": "عرّفنا بك وبخبرتك"
               }
             ]
           }
@@ -9472,8 +10616,10 @@
         "type": "object",
         "required": [
           "type",
-          "title",
-          "meta"
+          "titleEn",
+          "titleAr",
+          "metaEn",
+          "metaAr"
         ],
         "properties": {
           "type": {
@@ -9484,10 +10630,16 @@
               "FRANCHISE"
             ]
           },
-          "title": {
+          "titleEn": {
             "type": "string"
           },
-          "meta": {
+          "titleAr": {
+            "type": "string"
+          },
+          "metaEn": {
+            "type": "string"
+          },
+          "metaAr": {
             "type": "string"
           }
         }
@@ -9495,28 +10647,48 @@
       "DanServicesBusinessData": {
         "type": "object",
         "required": [
-          "title",
-          "headline",
-          "subline",
-          "notice",
+          "titleEn",
+          "titleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
+          "noticeEn",
+          "noticeAr",
           "enquiries"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Dan for business"
           },
-          "headline": {
+          "titleAr": {
+            "type": "string",
+            "example": "دان للأعمال"
+          },
+          "headlineEn": {
             "type": "string",
             "example": "Let’s create something together."
           },
-          "subline": {
+          "headlineAr": {
+            "type": "string",
+            "example": "لنصنع شيئًا مميزًا معًا."
+          },
+          "sublineEn": {
             "type": "string",
             "example": "Choose an enquiry and tell us about your project."
           },
-          "notice": {
-            "type": "string"
+          "sublineAr": {
+            "type": "string",
+            "example": "اختر نوع الطلب، وأخبرنا عن مشروعك واحتياجك."
+          },
+          "noticeEn": {
+            "type": "string",
+            "example": "Commercial terms need Dan’s review. This preview creates no fees or commitments."
+          },
+          "noticeAr": {
+            "type": "string",
+            "example": "الشروط التجارية تحتاج مراجعة دان. هذه المعاينة لا تُنشئ رسومًا أو التزامات."
           },
           "enquiries": {
             "type": "array",
@@ -9578,12 +10750,16 @@
         "type": "object",
         "required": [
           "id",
-          "title",
-          "headline",
-          "subline",
+          "titleEn",
+          "titleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
           "isPickupBranch",
           "googleListingName",
-          "address",
+          "addressEn",
+          "addressAr",
           "phoneE164",
           "phoneDisplay",
           "latitude",
@@ -9591,12 +10767,14 @@
           "mapsUrl",
           "timezone",
           "sourceCheckedOn",
-          "sourceNote",
-          "notice",
+          "sourceNoteEn",
+          "sourceNoteAr",
+          "noticeEn",
+          "noticeAr",
           "hours",
-          "hoursDisplay"
+          "hoursDisplayEn",
+          "hoursDisplayAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display. isPickupBranch is always false.",
         "properties": {
           "id": {
             "type": "string",
@@ -9605,27 +10783,48 @@
             ],
             "example": "roastery"
           },
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Dan roastery"
           },
-          "headline": {
-            "type": "string"
+          "titleAr": {
+            "type": "string",
+            "example": "محمصة دان"
           },
-          "subline": {
-            "type": "string"
+          "headlineEn": {
+            "type": "string",
+            "example": "Every story starts with a bean."
+          },
+          "headlineAr": {
+            "type": "string",
+            "example": "من الحبة، تبدأ الحكاية."
+          },
+          "sublineEn": {
+            "type": "string",
+            "example": "Explore the sample collection or prepare a supply enquiry."
+          },
+          "sublineAr": {
+            "type": "string",
+            "example": "استكشف المجموعة التجريبية، أو جهّز طلب توريد."
           },
           "isPickupBranch": {
             "type": "boolean",
             "enum": [
               false
-            ]
+            ],
+            "description": "Always false. Roastery is never a pickup branch."
           },
           "googleListingName": {
-            "type": "string"
+            "type": "string",
+            "example": "Dan Beverages — General Administration"
           },
-          "address": {
-            "type": "string"
+          "addressEn": {
+            "type": "string",
+            "example": "Mohammed Al Qazzaz Street, Al Janadiriyah, Riyadh 13612"
+          },
+          "addressAr": {
+            "type": "string",
+            "example": "شارع محمد القزاز، الجنادرية، الرياض 13612"
           },
           "phoneE164": {
             "type": "string",
@@ -9645,7 +10844,8 @@
           },
           "mapsUrl": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "example": "https://maps.app.goo.gl/cUMey5CxRgSyugky9"
           },
           "timezone": {
             "type": "string",
@@ -9656,11 +10856,21 @@
             "format": "date",
             "example": "2026-09-10"
           },
-          "sourceNote": {
-            "type": "string"
+          "sourceNoteEn": {
+            "type": "string",
+            "example": "Supplied Google Maps listing, checked 10 September 2026."
           },
-          "notice": {
-            "type": "string"
+          "sourceNoteAr": {
+            "type": "string",
+            "example": "بيانات من قائمة خرائط جوجل المزوَّدة، تمت مراجعتها في 10 سبتمبر 2026."
+          },
+          "noticeEn": {
+            "type": "string",
+            "example": "This is the client-supplied roastery. Google lists it as Dan Beverages — General Administration. Call before visiting. It is not a pickup branch."
+          },
+          "noticeAr": {
+            "type": "string",
+            "example": "هذه محمصة العميل المزوَّدة. تظهر في خرائط جوجل باسم Dan Beverages — الإدارة العامة. اتصل قبل الزيارة. ليست فرع استلام."
           },
           "hours": {
             "type": "array",
@@ -9668,7 +10878,13 @@
               "$ref": "#/components/schemas/DanServicesRoasteryHoursRow"
             }
           },
-          "hoursDisplay": {
+          "hoursDisplayEn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hoursDisplayAr": {
             "type": "array",
             "items": {
               "type": "string"
@@ -9699,38 +10915,60 @@
         "type": "object",
         "required": [
           "id",
-          "name",
-          "process",
-          "roast",
-          "notes",
-          "brew",
+          "nameEn",
+          "nameAr",
+          "processEn",
+          "processAr",
+          "roastEn",
+          "roastAr",
+          "notesEn",
+          "notesAr",
+          "brewEn",
+          "brewAr",
           "form",
           "packWeightKg",
           "price",
           "currencyCode",
           "illustrative",
-          "priceLine",
-          "packLine",
-          "disclaimer"
+          "priceLineEn",
+          "priceLineAr",
+          "packLineEn",
+          "packLineAr",
+          "disclaimerEn",
+          "disclaimerAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DanServiceCropId"
           },
-          "name": {
+          "nameEn": {
             "type": "string"
           },
-          "process": {
+          "nameAr": {
             "type": "string"
           },
-          "roast": {
+          "processEn": {
             "type": "string"
           },
-          "notes": {
+          "processAr": {
             "type": "string"
           },
-          "brew": {
+          "roastEn": {
+            "type": "string"
+          },
+          "roastAr": {
+            "type": "string"
+          },
+          "notesEn": {
+            "type": "string"
+          },
+          "notesAr": {
+            "type": "string"
+          },
+          "brewEn": {
+            "type": "string"
+          },
+          "brewAr": {
             "type": "string"
           },
           "form": {
@@ -9760,35 +10998,58 @@
               true
             ]
           },
-          "priceLine": {
+          "priceLineEn": {
             "type": "string",
             "example": "Illustrative price only · not a quote"
           },
-          "packLine": {
+          "priceLineAr": {
+            "type": "string",
+            "example": "سعر توضيحي فقط · ليس عرض سعر"
+          },
+          "packLineEn": {
             "type": "string",
             "example": "Whole beans · sample 1 kg pack"
           },
-          "disclaimer": {
-            "type": "string"
+          "packLineAr": {
+            "type": "string",
+            "example": "حبوب كاملة · عبوة تجريبية ١ كجم"
+          },
+          "disclaimerEn": {
+            "type": "string",
+            "example": "Editable sample content. Names, specifications and prices illustrate the concept only. These are not approved Dan products or offers."
+          },
+          "disclaimerAr": {
+            "type": "string",
+            "example": "محتوى تجريبي قابل للتعديل · الأسماء والمواصفات والأسعار للتصوّر فقط، وليست منتجات أو عروضًا معتمدة من دان."
           }
         }
       },
       "DanServicesCropListData": {
         "type": "object",
         "required": [
-          "title",
-          "headline",
+          "titleEn",
+          "titleAr",
+          "headlineEn",
+          "headlineAr",
           "crops",
           "pagination"
         ],
         "properties": {
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Coffee collection"
           },
-          "headline": {
+          "titleAr": {
+            "type": "string",
+            "example": "كتالوج المحاصيل"
+          },
+          "headlineEn": {
             "type": "string",
             "example": "Find your coffee character."
+          },
+          "headlineAr": {
+            "type": "string",
+            "example": "لكل ذائقة، محصول."
           },
           "crops": {
             "type": "array",
@@ -9843,8 +11104,10 @@
         "type": "object",
         "required": [
           "code",
-          "title",
-          "meta"
+          "titleEn",
+          "titleAr",
+          "metaEn",
+          "metaAr"
         ],
         "properties": {
           "code": {
@@ -9855,10 +11118,16 @@
               "SMALL_ORDER"
             ]
           },
-          "title": {
+          "titleEn": {
             "type": "string"
           },
-          "meta": {
+          "titleAr": {
+            "type": "string"
+          },
+          "metaEn": {
+            "type": "string"
+          },
+          "metaAr": {
             "type": "string"
           }
         }
@@ -9866,34 +11135,68 @@
       "DanServicesHospitalityData": {
         "type": "object",
         "required": [
-          "title",
-          "headline",
-          "subline",
+          "titleEn",
+          "titleAr",
+          "hubTitleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
           "imagePath",
-          "notice",
-          "conceptNotice",
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr",
           "tiles"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Hospitality & events"
           },
-          "headline": {
-            "type": "string"
+          "titleAr": {
+            "type": "string",
+            "example": "الضيافة والمناسبات"
           },
-          "subline": {
-            "type": "string"
+          "hubTitleAr": {
+            "type": "string",
+            "example": "الضيافة والحفلات الخارجية"
+          },
+          "headlineEn": {
+            "type": "string",
+            "example": "Our coffee. Your occasion."
+          },
+          "headlineAr": {
+            "type": "string",
+            "example": "قهوتنا، حيث تحتفل."
+          },
+          "sublineEn": {
+            "type": "string",
+            "example": "Dan’s mobile booth offers hot and cold coffee for gatherings and business events."
+          },
+          "sublineAr": {
+            "type": "string",
+            "example": "يقدّم بوث دان المتنقل قهوة ساخنة وباردة للتجمعات وفعاليات الأعمال."
           },
           "imagePath": {
-            "type": "string"
+            "type": "string",
+            "example": "assets/images/services/dan_services_menu_bw.png"
           },
-          "notice": {
-            "type": "string"
+          "noticeEn": {
+            "type": "string",
+            "example": "Corners and packages are sample concepts, not approved offers. Final price and availability need Dan’s confirmation."
           },
-          "conceptNotice": {
-            "type": "string"
+          "noticeAr": {
+            "type": "string",
+            "example": "الكورنرات والباقات أفكار تجريبية وليست عروضًا معتمدة. السعر النهائي والتوفر يحتاجان تأكيد دان."
+          },
+          "conceptNoticeEn": {
+            "type": "string",
+            "example": "The concept includes corner setup and serving cups. Transport, power, water, tax and extras need a final quotation. Availability is not confirmed."
+          },
+          "conceptNoticeAr": {
+            "type": "string",
+            "example": "يشمل المفهوم تجهيز الكورنر وأكواب التقديم. النقل والكهرباء والماء والضريبة والإضافات تحتاج عرض سعر نهائي. التوفر غير مؤكد."
           },
           "tiles": {
             "type": "array",
@@ -9926,18 +11229,22 @@
         "type": "object",
         "required": [
           "id",
-          "name",
+          "nameEn",
+          "nameAr",
           "size",
           "baristas",
-          "setup",
-          "detail",
+          "setupEn",
+          "setupAr",
+          "detailEn",
+          "detailAr",
           "price",
           "currencyCode",
           "illustrative",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "id": {
             "type": "string",
@@ -9947,7 +11254,10 @@
               "signature"
             ]
           },
-          "name": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
             "type": "string"
           },
           "size": {
@@ -9958,10 +11268,16 @@
             "type": "integer",
             "minimum": 1
           },
-          "setup": {
+          "setupEn": {
             "type": "string"
           },
-          "detail": {
+          "setupAr": {
+            "type": "string"
+          },
+          "detailEn": {
+            "type": "string"
+          },
+          "detailAr": {
             "type": "string"
           },
           "price": {
@@ -9979,10 +11295,16 @@
               true
             ]
           },
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           }
         }
@@ -9992,14 +11314,22 @@
         "required": [
           "corners",
           "pagination",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
         "properties": {
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           },
           "corners": {
@@ -10055,14 +11385,18 @@
         "type": "object",
         "required": [
           "id",
-          "name",
+          "nameEn",
+          "nameAr",
           "priced"
         ],
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DanServiceCornerChoiceId"
           },
-          "name": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
             "type": "string"
           },
           "priced": {
@@ -10074,7 +11408,8 @@
                 "$ref": "#/components/schemas/DanServicesMoney"
               }
             ],
-            "nullable": true
+            "nullable": true,
+            "description": "Present when priced=true"
           },
           "currencyCode": {
             "type": "string",
@@ -10122,7 +11457,8 @@
         "type": "object",
         "required": [
           "id",
-          "name",
+          "nameEn",
+          "nameAr",
           "cups",
           "hours",
           "baristas",
@@ -10130,15 +11466,19 @@
           "price",
           "currencyCode",
           "illustrative",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DanServicePackageId"
           },
-          "name": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
             "type": "string"
           },
           "cups": {
@@ -10176,10 +11516,16 @@
               true
             ]
           },
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           }
         }
@@ -10189,14 +11535,22 @@
         "required": [
           "packages",
           "pagination",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
         "properties": {
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           },
           "packages": {
@@ -10497,6 +11851,15 @@
           },
           "name": {
             "type": "string",
+            "nullable": true,
+            "description": "Display name at submission (unified); legacy snapshots may use nameEn/nameAr only"
+          },
+          "nameEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameAr": {
+            "type": "string",
             "nullable": true
           },
           "price": {
@@ -10762,6 +12125,811 @@
               "IN_REVIEW",
               "CLOSED"
             ]
+          }
+        }
+      },
+      "DanServicesAdminCrop": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DanServicesCrop"
+          },
+          {
+            "type": "object",
+            "required": [
+              "isActive",
+              "sortOrder"
+            ],
+            "properties": {
+              "isActive": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "PutAdminDanServicesCropBody": {
+        "type": "object",
+        "required": [
+          "nameEn",
+          "nameAr",
+          "processEn",
+          "processAr",
+          "roastEn",
+          "roastAr",
+          "notesEn",
+          "notesAr",
+          "brewEn",
+          "brewAr",
+          "form",
+          "packWeightKg",
+          "price",
+          "currencyCode",
+          "illustrative",
+          "priceLineEn",
+          "priceLineAr",
+          "packLineEn",
+          "packLineAr",
+          "disclaimerEn",
+          "disclaimerAr",
+          "sortOrder"
+        ],
+        "properties": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "processEn": {
+            "type": "string"
+          },
+          "processAr": {
+            "type": "string"
+          },
+          "roastEn": {
+            "type": "string"
+          },
+          "roastAr": {
+            "type": "string"
+          },
+          "notesEn": {
+            "type": "string"
+          },
+          "notesAr": {
+            "type": "string"
+          },
+          "brewEn": {
+            "type": "string"
+          },
+          "brewAr": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string",
+            "example": "WHOLE_BEAN"
+          },
+          "packWeightKg": {
+            "type": "number",
+            "minimum": 0.001
+          },
+          "price": {
+            "$ref": "#/components/schemas/DanServicesMoney"
+          },
+          "currencyCode": {
+            "type": "string",
+            "enum": [
+              "SAR"
+            ]
+          },
+          "illustrative": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "priceLineEn": {
+            "type": "string"
+          },
+          "priceLineAr": {
+            "type": "string"
+          },
+          "packLineEn": {
+            "type": "string"
+          },
+          "packLineAr": {
+            "type": "string"
+          },
+          "disclaimerEn": {
+            "type": "string"
+          },
+          "disclaimerAr": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanServicesAdminCropListData": {
+        "type": "object",
+        "required": [
+          "crops",
+          "pagination"
+        ],
+        "properties": {
+          "crops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DanServicesAdminCrop"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/CustomerMenuPagination"
+          }
+        }
+      },
+      "DanServicesAdminCropListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServicesAdminCropListData"
+          }
+        }
+      },
+      "DanServicesAdminCropDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServicesAdminCrop"
+          }
+        }
+      },
+      "DanServicesAdminCorner": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DanServicesCorner"
+          },
+          {
+            "type": "object",
+            "required": [
+              "isActive",
+              "sortOrder"
+            ],
+            "properties": {
+              "isActive": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "PutAdminDanServicesCornerBody": {
+        "type": "object",
+        "required": [
+          "nameEn",
+          "nameAr",
+          "sizeEn",
+          "sizeAr",
+          "setupEn",
+          "setupAr",
+          "detailEn",
+          "detailAr",
+          "baristas",
+          "price",
+          "currencyCode",
+          "illustrative",
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr",
+          "sortOrder"
+        ],
+        "properties": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "sizeEn": {
+            "type": "string"
+          },
+          "sizeAr": {
+            "type": "string"
+          },
+          "setupEn": {
+            "type": "string"
+          },
+          "setupAr": {
+            "type": "string"
+          },
+          "detailEn": {
+            "type": "string"
+          },
+          "detailAr": {
+            "type": "string"
+          },
+          "baristas": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "price": {
+            "$ref": "#/components/schemas/DanServicesMoney"
+          },
+          "currencyCode": {
+            "type": "string",
+            "enum": [
+              "SAR"
+            ]
+          },
+          "illustrative": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "noticeEn": {
+            "type": "string"
+          },
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanServicesAdminCornerListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "corners",
+              "pagination"
+            ],
+            "properties": {
+              "corners": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DanServicesAdminCorner"
+                }
+              },
+              "pagination": {
+                "$ref": "#/components/schemas/CustomerMenuPagination"
+              }
+            }
+          }
+        }
+      },
+      "DanServicesAdminCornerDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServicesAdminCorner"
+          }
+        }
+      },
+      "DanServicesAdminCornerChoice": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DanServicesCornerChoice"
+          },
+          {
+            "type": "object",
+            "required": [
+              "isActive",
+              "sortOrder"
+            ],
+            "properties": {
+              "isActive": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "PutAdminDanServicesCornerChoiceBody": {
+        "type": "object",
+        "required": [
+          "nameEn",
+          "nameAr",
+          "priced",
+          "sortOrder"
+        ],
+        "properties": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "priced": {
+            "type": "boolean"
+          },
+          "price": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DanServicesMoney"
+              }
+            ],
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string",
+            "enum": [
+              "SAR"
+            ],
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanServicesAdminCornerChoicesSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "choices"
+            ],
+            "properties": {
+              "choices": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DanServicesAdminCornerChoice"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DanServicesAdminCornerChoiceDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServicesAdminCornerChoice"
+          }
+        }
+      },
+      "DanServicesAdminPackage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DanServicesPackage"
+          },
+          {
+            "type": "object",
+            "required": [
+              "isActive",
+              "sortOrder"
+            ],
+            "properties": {
+              "isActive": {
+                "type": "boolean"
+              },
+              "sortOrder": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "PutAdminDanServicesPackageBody": {
+        "type": "object",
+        "required": [
+          "nameEn",
+          "nameAr",
+          "cups",
+          "hours",
+          "baristas",
+          "cornerId",
+          "price",
+          "currencyCode",
+          "illustrative",
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr",
+          "sortOrder"
+        ],
+        "properties": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "cups": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hours": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "baristas": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cornerId": {
+            "type": "string"
+          },
+          "price": {
+            "$ref": "#/components/schemas/DanServicesMoney"
+          },
+          "currencyCode": {
+            "type": "string",
+            "enum": [
+              "SAR"
+            ]
+          },
+          "illustrative": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "noticeEn": {
+            "type": "string"
+          },
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanServicesAdminPackageListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "packages",
+              "pagination"
+            ],
+            "properties": {
+              "packages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DanServicesAdminPackage"
+                }
+              },
+              "pagination": {
+                "$ref": "#/components/schemas/CustomerMenuPagination"
+              }
+            }
+          }
+        }
+      },
+      "DanServicesAdminPackageDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServicesAdminPackage"
+          }
+        }
+      },
+      "DanServicesCropsPageData": {
+        "type": "object",
+        "required": [
+          "titleEn",
+          "titleAr",
+          "headlineEn",
+          "headlineAr"
+        ],
+        "properties": {
+          "titleEn": {
+            "type": "string"
+          },
+          "titleAr": {
+            "type": "string"
+          },
+          "headlineEn": {
+            "type": "string"
+          },
+          "headlineAr": {
+            "type": "string"
+          }
+        }
+      },
+      "DanServicesCropsPageSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServicesCropsPageData"
+          }
+        }
+      },
+      "PutAdminDanServicesCropsPageBody": {
+        "$ref": "#/components/schemas/DanServicesCropsPageData"
+      },
+      "DanServicesRoasteryHoursDisplayLineBilingual": {
+        "type": "object",
+        "required": [
+          "textEn",
+          "textAr"
+        ],
+        "properties": {
+          "textEn": {
+            "type": "string"
+          },
+          "textAr": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PutAdminDanServicesRoasteryBody": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "titleEn": {
+            "type": "string"
+          },
+          "titleAr": {
+            "type": "string"
+          },
+          "headlineEn": {
+            "type": "string"
+          },
+          "headlineAr": {
+            "type": "string"
+          },
+          "sublineEn": {
+            "type": "string"
+          },
+          "sublineAr": {
+            "type": "string"
+          },
+          "googleListingNameEn": {
+            "type": "string"
+          },
+          "googleListingNameAr": {
+            "type": "string"
+          },
+          "addressEn": {
+            "type": "string"
+          },
+          "addressAr": {
+            "type": "string"
+          },
+          "phoneE164": {
+            "type": "string"
+          },
+          "phoneDisplay": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "mapsUrl": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "sourceCheckedOn": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceNoteEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceNoteAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "noticeEn": {
+            "type": "string"
+          },
+          "noticeAr": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DanServicesRoasteryHoursRow"
+            }
+          },
+          "hoursDisplayLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DanServicesRoasteryHoursDisplayLineBilingual"
+            }
+          }
+        }
+      },
+      "DanServicesAdminRoastery": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DanServicesRoasteryData"
+          },
+          {
+            "type": "object",
+            "required": [
+              "isActive"
+            ],
+            "properties": {
+              "isActive": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "DanServicesAdminRoasterySuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServicesAdminRoastery"
+          }
+        }
+      },
+      "DanServiceDrinkProductRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "nameEn",
+          "nameAr"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          }
+        }
+      },
+      "DanServiceEnquiryStaffDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DanServiceEnquiryPublic"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "drinkProducts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DanServiceDrinkProductRef"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DanServiceEnquiryStaffDetailSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DanServiceEnquiryStaffDetail"
           }
         }
       }

@@ -12,10 +12,14 @@ const root = path.resolve(__dirname, '..');
 const masterPath = path.join(root, 'src/swagger/source/openapi.master.json');
 const fragmentPath = path.join(__dirname, 'openapi-fragments/danServices.fragment.json');
 const schemasPath = path.join(__dirname, 'openapi-fragments/danServices.schemas.json');
+const adminFragmentPath = path.join(__dirname, 'openapi-fragments/danServicesAdmin.fragment.json');
+const adminSchemasPath = path.join(__dirname, 'openapi-fragments/danServicesAdmin.schemas.json');
 
 const master = JSON.parse(readFileSync(masterPath, 'utf8'));
 const fragment = JSON.parse(readFileSync(fragmentPath, 'utf8'));
 const schemas = JSON.parse(readFileSync(schemasPath, 'utf8'));
+const adminFragment = JSON.parse(readFileSync(adminFragmentPath, 'utf8'));
+const adminSchemas = JSON.parse(readFileSync(adminSchemasPath, 'utf8'));
 
 function bumpMinor(version) {
   const parts = String(version).split('.').map((n) => Number(n));
@@ -36,6 +40,12 @@ if (!alreadyApplied) {
 
 Object.assign(master.paths, fragment.paths);
 Object.assign(master.components.schemas, schemas);
+Object.assign(master.paths, adminFragment.paths);
+Object.assign(master.components.schemas, adminSchemas);
+if (!master.tags.some((t) => t.name === adminFragment.tag.name)) {
+  master.tags.push(adminFragment.tag);
+}
+master.info.version = '1.29.0';
 
 const menuProduct = master.components.schemas.CustomerMenuProduct;
 if (!menuProduct) {

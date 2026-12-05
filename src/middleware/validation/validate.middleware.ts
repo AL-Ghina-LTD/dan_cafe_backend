@@ -12,6 +12,7 @@ import { MenuError } from '../../modules/menu/errors';
 import { OrderError } from '../../modules/orders/errors';
 import { StockError } from '../../modules/stock/errors';
 import { StaffError } from '../../modules/staff/errors';
+import { DanServicesError } from '../../modules/danServices/errors';
 import { throwFromJoiError, type ValidationDomain } from './joiDomainError';
 
 export type RequestValidationSchemas = {
@@ -32,13 +33,17 @@ function mapDomainError(error: unknown, res: Response): boolean {
     error instanceof StaffError ||
     error instanceof OrderError ||
     error instanceof StockError ||
-    error instanceof AuthError
+    error instanceof AuthError ||
+    error instanceof DanServicesError
   ) {
     const body: Record<string, unknown> = {
       success: false,
       error: error.code,
       message: error.message,
     };
+    if (error instanceof DanServicesError && error.fields) {
+      body.fields = error.fields;
+    }
     if (error instanceof AuthError && error.retryAfter !== undefined) {
       body.retryAfter = error.retryAfter;
     }

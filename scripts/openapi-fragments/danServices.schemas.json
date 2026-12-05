@@ -38,10 +38,16 @@
     "enum": ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
   },
   "DanServicesMoney": {
-    "type": "string",
-    "description": "Decimal money string (same style as menu price)",
-    "example": "140.00",
-    "pattern": "^\\d+\\.\\d{2}$"
+    "description": "Non-negative illustrative money (SAR). Requests accept a number or string with an optional decimal (0–2 fraction digits), e.g. 150, 150.5, \"140.00\". Normalized to a two-decimal string. Responses use two decimals (e.g. \"150.00\").",
+    "oneOf": [
+      { "type": "number", "minimum": 0, "example": 150 },
+      {
+        "type": "string",
+        "pattern": "^\\d+(\\.\\d{1,2})?$",
+        "example": "140.00"
+      }
+    ],
+    "example": "140.00"
   },
   "DanServicesValidationErrorResponse": {
     "allOf": [
@@ -787,6 +793,11 @@
     "properties": {
       "sampleType": { "$ref": "#/components/schemas/DanServiceSampleType" },
       "sampleId": { "type": "string" },
+      "name": {
+        "type": "string",
+        "nullable": true,
+        "description": "Display name at submission (unified); legacy snapshots may use nameEn/nameAr only"
+      },
       "nameEn": { "type": "string", "nullable": true },
       "nameAr": { "type": "string", "nullable": true },
       "price": { "allOf": [{ "$ref": "#/components/schemas/DanServicesMoney" }], "nullable": true },

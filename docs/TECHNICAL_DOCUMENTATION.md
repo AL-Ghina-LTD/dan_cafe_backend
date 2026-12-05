@@ -4887,4 +4887,54 @@ No new required variables. Reuses:
 
 ---
 
-*End of master technical documentation (v1.42.1 — Socket.IO Phase 5 final audit).*
+## 42. Dan Services — Phase 2 backend (2026-12-01)
+
+### 42.1 Catalogue data
+
+Tenant-scoped Prisma models: `DanServiceRoastery` (+ hours, display lines), `DanServiceCrop`, `DanServiceCorner`, `DanServiceCornerChoice`, `DanServicePackage`, `DanServiceCropsPage`. Migration: `prisma/organization/migrations/20261201120000_dan_services_catalogue/`. Idempotent runtime seed: `seedDanServicesCatalogue` (org seed + first customer read auto-seeds empty catalogues). Stable slug ids preserved (`brazil-cerrado`, `espresso`, etc.). Deactivate via `isActive`; enquiries keep JSON snapshots.
+
+### 42.2 Enquiries
+
+Existing `DanServiceEnquiry` unchanged structurally; validation reads live catalogue; snapshots allow inactive ids. Optional `Idempotency-Key` on customer POST (`DanServiceEnquiryIdempotencyKey`). Staff: `GET/PATCH /api/staff/services/enquiries` — **ADMIN**, **MANAGER** only; query `search` on reference, fullName, phoneE164. Status: `RECEIVED` → `IN_REVIEW` → `CLOSED`.
+
+### 42.3 Admin catalogue APIs
+
+Mount: `/api/admin/dan-services`. **Organization ADMIN** for writes; roastery GET also **MANAGER**. See `src/routes/admin/danServices.route.ts`.
+
+### 42.4 Static vs dynamic content
+
+`staticHubContent.ts` — hub, business, hospitality (bilingual, not DB). `getContent.service.ts` — async DB for roastery and catalogues.
+
+### 42.5 OpenAPI
+
+Master **1.29.0** (`node scripts/applyDanServicesOpenApi.mjs` refreshes Dan Services paths/schemas from `scripts/openapi-fragments/*`; then `npm run build` runs `openapi:sync`). Surfaces: `swagger/customer.openapi.json`, `swagger/erp.openapi.json`, `swagger.json`. Staff enquiry detail schema includes `drinkProducts`; admin catalogue PUT/PATCH bodies and list pagination are fully typed. `DanServiceEnquirySampleSnapshot` includes optional unified **`name`** (staff DTO + OpenAPI); legacy snapshots may use `nameEn`/`nameAr` only.
+
+### 42.6 Further reading
+
+`docs/DAN_SERVICES_FLUTTER_GUIDE.md` (customer contract). ERP catalogue UI is **Phase 3**.
+
+### 42.7 Phase 5 — final audit (2026-12-01)
+
+| Area | Automated | Notes |
+|------|-----------|--------|
+| Eight enquiry types + validation | **PASS** | `createEnquiry.service.test.ts`, `createEnquiry.validation.test.ts` |
+| Idempotency + concurrent submit (mock) | **PASS** | In-memory Prisma mock; DB uniqueness validated via optional integration |
+| Customer ownership + staff list/search/status | **PASS** | `listEnquiries.service.test.ts` |
+| Catalogue seed stability | **PASS** | `seedCatalogue.test.ts`, `getContent.service.test.ts` |
+| OpenAPI 1.29.0 | **PASS** | `openApiSurfaces.test.ts`; `npm run build` |
+| Live DB tenant / role / catalogue CRUD | **OPTIONAL** | `danServices.integration.test.ts` when `DAN_SERVICES_INTEGRATION=1` |
+
+Manual E2E checklist: `docs/DAN_SERVICES_TESTING_GUIDE.md`.
+
+### 42.8 Enquiry detail audit (2026-12-03)
+
+| Area | Automated | Notes |
+|------|-----------|--------|
+| Staff GET serialization (8 types + sample) | **PASS** | `enquiryDto.test.ts`, `listEnquiries.service.test.ts` |
+| OpenAPI apply + sync + ERP codegen | **PASS** | `applyDanServicesOpenApi.mjs` → `erp.openapi.json` → ERP `swagger.json` / `generate-api` |
+| Full backend regression | **PASS** | `npm test` (**463**), `npm run build` |
+| Live DB integration | **NOT RUN** | `DAN_SERVICES_INTEGRATION=1` refused when URL is dev `dan_cafe` (requires `*_test` database) |
+
+---
+
+*End of master technical documentation (v1.43.2 — Dan Services enquiry detail + contract sync).*

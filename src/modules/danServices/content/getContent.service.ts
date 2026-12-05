@@ -1,100 +1,164 @@
+import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
+
 import { buildListPagination } from '../../orders/listPagination';
 import { DanServicesError } from '../errors';
 import {
-  DAN_SERVICES_BUSINESS,
-  DAN_SERVICES_CORNER_CHOICES,
-  DAN_SERVICES_CORNERS,
-  DAN_SERVICES_CROPS,
-  DAN_SERVICES_CROPS_PAGE,
-  DAN_SERVICES_HOSPITALITY,
-  DAN_SERVICES_HUB,
-  DAN_SERVICES_PACKAGES,
-  DAN_SERVICES_ROASTERY,
-  findCornerById,
-  findCropById,
-  findPackageById,
-} from './catalogues';
-import { CONCEPT_NOTICE, HOSPITALITY_NOTICE } from './notices';
-
-function paginate<T>(items: readonly T[], page: number, limit: number) {
-  const total = items.length;
-  const pagination = buildListPagination(page, limit, total);
-  const start = (page - 1) * limit;
-  return {
-    items: items.slice(start, start + limit),
-    pagination,
-  };
-}
+  toCropsPageDto,
+  toCustomerCornerChoiceDto,
+  toCustomerCornerDto,
+  toCustomerCropDto,
+  toCustomerPackageDto,
+  toCustomerRoasteryDto,
+} from '../catalogue/catalogueDto';
+import {
+  findActiveCornerById,
+  findActiveCropById,
+  findActivePackageById,
+  getActiveRoastery,
+  getCropsPage,
+  listActiveCornerChoices,
+  listActiveCorners,
+  listActiveCrops,
+  listActivePackages,
+} from '../catalogue/catalogueRepository';
+import {
+  DAN_SERVICES_BUSINESS_STATIC,
+  DAN_SERVICES_HOSPITALITY_STATIC,
+  DAN_SERVICES_HUB_STATIC,
+} from './staticHubContent';
 
 export function getDanServicesHub() {
-  return DAN_SERVICES_HUB;
+  return DAN_SERVICES_HUB_STATIC;
 }
 
 export function getDanServicesBusiness() {
-  return DAN_SERVICES_BUSINESS;
+  return DAN_SERVICES_BUSINESS_STATIC;
 }
 
-export function getDanServicesRoastery() {
-  return DAN_SERVICES_ROASTERY;
+export async function getDanServicesRoastery(organizationPrisma: OrganizationPrismaClient) {
+  const { roastery, hours, hoursDisplay } = await getActiveRoastery(organizationPrisma);
+  return toCustomerRoasteryDto(roastery, hours, hoursDisplay);
 }
 
-export function listDanServicesCrops(page: number, limit: number) {
-  const { items, pagination } = paginate(DAN_SERVICES_CROPS, page, limit);
+export async function listDanServicesCrops(
+  organizationPrisma: OrganizationPrismaClient,
+  page: number,
+  limit: number,
+) {
+  const { total, rows } = await listActiveCrops(organizationPrisma, (page - 1) * limit, limit);
+  const cropsPage = await getCropsPage(organizationPrisma);
   return {
-    ...DAN_SERVICES_CROPS_PAGE,
-    crops: items,
-    pagination,
+    ...toCropsPageDto(cropsPage),
+    crops: rows.map(toCustomerCropDto),
+    pagination: buildListPagination(page, limit, total),
   };
 }
 
-export function getDanServicesCropById(id: string) {
-  const crop = findCropById(id);
+export async function getDanServicesCropById(
+  organizationPrisma: OrganizationPrismaClient,
+  id: string,
+) {
+  const crop = await findActiveCropById(organizationPrisma, id);
   if (!crop) {
     throw new DanServicesError('NOT_FOUND', 404, 'Crop not found');
   }
-  return crop;
+  return toCustomerCropDto(crop);
 }
 
 export function getDanServicesHospitality() {
-  return DAN_SERVICES_HOSPITALITY;
+  return DAN_SERVICES_HOSPITALITY_STATIC;
 }
 
-export function listDanServicesCorners(page: number, limit: number) {
-  const { items, pagination } = paginate(DAN_SERVICES_CORNERS, page, limit);
+export async function listDanServicesCorners(
+  organizationPrisma: OrganizationPrismaClient,
+  page: number,
+  limit: number,
+) {
+  const { total, rows } = await listActiveCorners(organizationPrisma, (page - 1) * limit, limit);
+  const hospitality = getDanServicesHospitality();
   return {
-    notice: HOSPITALITY_NOTICE,
-    conceptNotice: CONCEPT_NOTICE,
-    corners: items,
-    pagination,
+    noticeEn: hospitality.noticeEn,
+    noticeAr: hospitality.noticeAr,
+    conceptNoticeEn: hospitality.conceptNoticeEn,
+    conceptNoticeAr: hospitality.conceptNoticeAr,
+    corners: rows.map(toCustomerCornerDto),
+    pagination: buildListPagination(page, limit, total),
   };
 }
 
-export function getDanServicesCornerById(id: string) {
-  const corner = findCornerById(id);
+export async function getDanServicesCornerById(
+  organizationPrisma: OrganizationPrismaClient,
+  id: string,
+) {
+  const corner = await findActiveCornerById(organizationPrisma, id);
   if (!corner) {
     throw new DanServicesError('NOT_FOUND', 404, 'Corner not found');
   }
-  return corner;
+  return toCustomerCornerDto(corner);
 }
 
-export function listDanServicesCornerChoices() {
-  return { choices: DAN_SERVICES_CORNER_CHOICES };
+export async function listDanServicesCornerChoices(organizationPrisma: OrganizationPrismaClient) {
+  const choices = await listActiveCornerChoices(organizationPrisma);
+  return { choices: choices.map(toCustomerCornerChoiceDto) };
 }
 
-export function listDanServicesPackages(page: number, limit: number) {
-  const { items, pagination } = paginate(DAN_SERVICES_PACKAGES, page, limit);
+export async function listDanServicesPackages(
+  organizationPrisma: OrganizationPrismaClient,
+  page: number,
+  limit: number,
+) {
+  const { total, rows } = await listActivePackages(organizationPrisma, (page - 1) * limit, limit);
+  const hospitality = getDanServicesHospitality();
   return {
-    notice: HOSPITALITY_NOTICE,
-    conceptNotice: CONCEPT_NOTICE,
-    packages: items,
-    pagination,
+    noticeEn: hospitality.noticeEn,
+    noticeAr: hospitality.noticeAr,
+    conceptNoticeEn: hospitality.conceptNoticeEn,
+    conceptNoticeAr: hospitality.conceptNoticeAr,
+    packages: rows.map(toCustomerPackageDto),
+    pagination: buildListPagination(page, limit, total),
   };
 }
 
-export function getDanServicesPackageById(id: string) {
-  const pkg = findPackageById(id);
-  if (!pkg) {
+export async function getDanServicesPackageById(
+  organizationPrisma: OrganizationPrismaClient,
+  id: string,
+) {
+  const row = await findActivePackageById(organizationPrisma, id);
+  if (!row) {
     throw new DanServicesError('NOT_FOUND', 404, 'Package not found');
   }
-  return pkg;
+  return toCustomerPackageDto(row);
+}
+
+/** @deprecated Tests may import legacy sync helpers — use repository instead. */
+export async function findCropById(organizationPrisma: OrganizationPrismaClient, id: string) {
+  const row = await findActiveCropById(organizationPrisma, id, { allowInactive: true });
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.nameEn,
+    nameEn: row.nameEn,
+    price: row.price.toString(),
+  };
+}
+
+export async function findCornerById(organizationPrisma: OrganizationPrismaClient, id: string) {
+  const row = await findActiveCornerById(organizationPrisma, id, { allowInactive: true });
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.nameEn,
+    price: row.price.toString(),
+  };
+}
+
+export async function findPackageById(organizationPrisma: OrganizationPrismaClient, id: string) {
+  const row = await organizationPrisma.danServicePackage.findUnique({ where: { id } });
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.nameEn,
+    price: row.price.toString(),
+    cornerId: row.cornerId,
+  };
 }

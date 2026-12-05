@@ -49,6 +49,31 @@ function isNgrokOrigin(origin: string): boolean {
   }
 }
 
+/** Vite dev server on LAN (e.g. http://192.168.1.8:5173). */
+function isPrivateLanDevOrigin(origin: string): boolean {
+  try {
+    const { hostname, protocol } = new URL(origin);
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      return false;
+    }
+    return (
+      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isDevelopmentExtraBrowserOrigin(origin: string): boolean {
+  return (
+    isLocalDevOrigin(origin) ||
+    isNgrokOrigin(origin) ||
+    isPrivateLanDevOrigin(origin)
+  );
+}
+
 function isDevelopmentCorsFallbackEnabled(): boolean {
   return process.env.NODE_ENV !== 'production';
 }
@@ -63,7 +88,22 @@ export function createCorsOptions(): CorsOptions {
   };
 
   if (explicitOrigins.length > 0) {
-    options.origin = mergeAllowedOrigins(explicitOrigins);
+    const allowList = mergeAllowedOrigins(explicitOrigins);
+    if (isDevelopmentCorsFallbackEnabled()) {
+      options.origin = (origin, callback) => {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (allowList.includes(origin) || isDevelopmentExtraBrowserOrigin(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      };
+    } else {
+      options.origin = allowList;
+    }
     return options;
   }
 
@@ -73,7 +113,7 @@ export function createCorsOptions(): CorsOptions {
         callback(null, true);
         return;
       }
-      if (isLocalDevOrigin(origin) || isNgrokOrigin(origin)) {
+      if (isDevelopmentExtraBrowserOrigin(origin)) {
         callback(null, true);
         return;
       }

@@ -19,6 +19,7 @@ import {
   getCustomerDanServiceEnquiryById,
   listCustomerDanServiceEnquiries,
 } from '../../../modules/danServices/listEnquiries.service';
+import { readDanServiceEnquiryIdempotencyKey } from '../../../modules/danServices/enquiryIdempotency';
 import { normalizeListLimit, normalizeListPage } from '../../../modules/orders/listPagination';
 import type {
   CreateDanServiceEnquiryBody,
@@ -77,7 +78,10 @@ export async function getServicesBusiness(req: Request, res: Response): Promise<
 export async function getServicesRoastery(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) return;
   try {
-    res.status(200).json({ success: true, data: getDanServicesRoastery() });
+    res.status(200).json({
+      success: true,
+      data: await getDanServicesRoastery(req.tenant!.organizationPrisma),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesRoastery');
   }
@@ -88,7 +92,10 @@ export async function getServicesCrops(req: Request, res: Response): Promise<voi
   try {
     const page = normalizeListPage(req.query.page);
     const limit = normalizeListLimit(req.query.limit, 50, 20);
-    res.status(200).json({ success: true, data: listDanServicesCrops(page, limit) });
+    res.status(200).json({
+      success: true,
+      data: await listDanServicesCrops(req.tenant!.organizationPrisma, page, limit),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesCrops');
   }
@@ -97,7 +104,10 @@ export async function getServicesCrops(req: Request, res: Response): Promise<voi
 export async function getServicesCropById(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) return;
   try {
-    res.status(200).json({ success: true, data: getDanServicesCropById(paramId(req)) });
+    res.status(200).json({
+      success: true,
+      data: await getDanServicesCropById(req.tenant!.organizationPrisma, paramId(req)),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesCropById');
   }
@@ -117,7 +127,10 @@ export async function getServicesCorners(req: Request, res: Response): Promise<v
   try {
     const page = normalizeListPage(req.query.page);
     const limit = normalizeListLimit(req.query.limit, 50, 20);
-    res.status(200).json({ success: true, data: listDanServicesCorners(page, limit) });
+    res.status(200).json({
+      success: true,
+      data: await listDanServicesCorners(req.tenant!.organizationPrisma, page, limit),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesCorners');
   }
@@ -126,7 +139,10 @@ export async function getServicesCorners(req: Request, res: Response): Promise<v
 export async function getServicesCornerById(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) return;
   try {
-    res.status(200).json({ success: true, data: getDanServicesCornerById(paramId(req)) });
+    res.status(200).json({
+      success: true,
+      data: await getDanServicesCornerById(req.tenant!.organizationPrisma, paramId(req)),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesCornerById');
   }
@@ -135,7 +151,10 @@ export async function getServicesCornerById(req: Request, res: Response): Promis
 export async function getServicesCornerChoices(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) return;
   try {
-    res.status(200).json({ success: true, data: listDanServicesCornerChoices() });
+    res.status(200).json({
+      success: true,
+      data: await listDanServicesCornerChoices(req.tenant!.organizationPrisma),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesCornerChoices');
   }
@@ -146,7 +165,10 @@ export async function getServicesPackages(req: Request, res: Response): Promise<
   try {
     const page = normalizeListPage(req.query.page);
     const limit = normalizeListLimit(req.query.limit, 50, 20);
-    res.status(200).json({ success: true, data: listDanServicesPackages(page, limit) });
+    res.status(200).json({
+      success: true,
+      data: await listDanServicesPackages(req.tenant!.organizationPrisma, page, limit),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesPackages');
   }
@@ -155,7 +177,10 @@ export async function getServicesPackages(req: Request, res: Response): Promise<
 export async function getServicesPackageById(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) return;
   try {
-    res.status(200).json({ success: true, data: getDanServicesPackageById(paramId(req)) });
+    res.status(200).json({
+      success: true,
+      data: await getDanServicesPackageById(req.tenant!.organizationPrisma, paramId(req)),
+    });
   } catch (error) {
     sendControllerError(error, res, 'getServicesPackageById');
   }
@@ -173,6 +198,7 @@ export async function postServicesEnquiry(req: Request, res: Response): Promise<
       organizationSlug: req.tenant!.organizationSlug,
       customerUserId,
       body,
+      idempotencyKey: readDanServiceEnquiryIdempotencyKey(req.headers['idempotency-key']),
     });
     res.status(201).json({
       success: true,

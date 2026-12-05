@@ -1,0 +1,420 @@
+{
+  "DanServicesAdminCrop": {
+    "allOf": [
+      { "$ref": "#/components/schemas/DanServicesCrop" },
+      {
+        "type": "object",
+        "required": ["isActive", "sortOrder"],
+        "properties": {
+          "isActive": { "type": "boolean" },
+          "sortOrder": { "type": "integer", "minimum": 0 }
+        }
+      }
+    ]
+  },
+  "PutAdminDanServicesCropBody": {
+    "type": "object",
+    "required": [
+      "nameEn",
+      "nameAr",
+      "processEn",
+      "processAr",
+      "roastEn",
+      "roastAr",
+      "notesEn",
+      "notesAr",
+      "brewEn",
+      "brewAr",
+      "form",
+      "packWeightKg",
+      "price",
+      "currencyCode",
+      "illustrative",
+      "priceLineEn",
+      "priceLineAr",
+      "packLineEn",
+      "packLineAr",
+      "disclaimerEn",
+      "disclaimerAr",
+      "sortOrder"
+    ],
+    "properties": {
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "processEn": { "type": "string" },
+      "processAr": { "type": "string" },
+      "roastEn": { "type": "string" },
+      "roastAr": { "type": "string" },
+      "notesEn": { "type": "string" },
+      "notesAr": { "type": "string" },
+      "brewEn": { "type": "string" },
+      "brewAr": { "type": "string" },
+      "form": { "type": "string", "example": "WHOLE_BEAN" },
+      "packWeightKg": { "type": "number", "minimum": 0.001 },
+      "price": { "$ref": "#/components/schemas/DanServicesMoney" },
+      "currencyCode": { "type": "string", "enum": ["SAR"] },
+      "illustrative": { "type": "boolean", "enum": [true] },
+      "priceLineEn": { "type": "string" },
+      "priceLineAr": { "type": "string" },
+      "packLineEn": { "type": "string" },
+      "packLineAr": { "type": "string" },
+      "disclaimerEn": { "type": "string" },
+      "disclaimerAr": { "type": "string" },
+      "sortOrder": { "type": "integer", "minimum": 0 }
+    },
+    "additionalProperties": false
+  },
+  "DanServicesAdminCropListData": {
+    "type": "object",
+    "required": ["crops", "pagination"],
+    "properties": {
+      "crops": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesAdminCrop" }
+      },
+      "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
+    }
+  },
+  "DanServicesAdminCropListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "data": { "$ref": "#/components/schemas/DanServicesAdminCropListData" }
+    }
+  },
+  "DanServicesAdminCropDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": { "$ref": "#/components/schemas/DanServicesAdminCrop" }
+    }
+  },
+  "DanServicesAdminCorner": {
+    "allOf": [
+      { "$ref": "#/components/schemas/DanServicesCorner" },
+      {
+        "type": "object",
+        "required": ["isActive", "sortOrder"],
+        "properties": {
+          "isActive": { "type": "boolean" },
+          "sortOrder": { "type": "integer", "minimum": 0 }
+        }
+      }
+    ]
+  },
+  "PutAdminDanServicesCornerBody": {
+    "type": "object",
+    "required": [
+      "nameEn",
+      "nameAr",
+      "sizeEn",
+      "sizeAr",
+      "setupEn",
+      "setupAr",
+      "detailEn",
+      "detailAr",
+      "baristas",
+      "price",
+      "currencyCode",
+      "illustrative",
+      "noticeEn",
+      "noticeAr",
+      "conceptNoticeEn",
+      "conceptNoticeAr",
+      "sortOrder"
+    ],
+    "properties": {
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "sizeEn": { "type": "string" },
+      "sizeAr": { "type": "string" },
+      "setupEn": { "type": "string" },
+      "setupAr": { "type": "string" },
+      "detailEn": { "type": "string" },
+      "detailAr": { "type": "string" },
+      "baristas": { "type": "integer", "minimum": 1 },
+      "price": { "$ref": "#/components/schemas/DanServicesMoney" },
+      "currencyCode": { "type": "string", "enum": ["SAR"] },
+      "illustrative": { "type": "boolean", "enum": [true] },
+      "noticeEn": { "type": "string" },
+      "noticeAr": { "type": "string" },
+      "conceptNoticeEn": { "type": "string" },
+      "conceptNoticeAr": { "type": "string" },
+      "sortOrder": { "type": "integer", "minimum": 0 }
+    },
+    "additionalProperties": false
+  },
+  "DanServicesAdminCornerListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": {
+        "type": "object",
+        "required": ["corners", "pagination"],
+        "properties": {
+          "corners": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DanServicesAdminCorner" }
+          },
+          "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
+        }
+      }
+    }
+  },
+  "DanServicesAdminCornerDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": { "$ref": "#/components/schemas/DanServicesAdminCorner" }
+    }
+  },
+  "DanServicesAdminCornerChoice": {
+    "allOf": [
+      { "$ref": "#/components/schemas/DanServicesCornerChoice" },
+      {
+        "type": "object",
+        "required": ["isActive", "sortOrder"],
+        "properties": {
+          "isActive": { "type": "boolean" },
+          "sortOrder": { "type": "integer", "minimum": 0 }
+        }
+      }
+    ]
+  },
+  "PutAdminDanServicesCornerChoiceBody": {
+    "type": "object",
+    "required": ["nameEn", "nameAr", "priced", "sortOrder"],
+    "properties": {
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "priced": { "type": "boolean" },
+      "price": {
+        "allOf": [{ "$ref": "#/components/schemas/DanServicesMoney" }],
+        "nullable": true
+      },
+      "currencyCode": { "type": "string", "enum": ["SAR"], "nullable": true },
+      "sortOrder": { "type": "integer", "minimum": 0 }
+    },
+    "additionalProperties": false
+  },
+  "DanServicesAdminCornerChoicesSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": {
+        "type": "object",
+        "required": ["choices"],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DanServicesAdminCornerChoice" }
+          }
+        }
+      }
+    }
+  },
+  "DanServicesAdminCornerChoiceDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": { "$ref": "#/components/schemas/DanServicesAdminCornerChoice" }
+    }
+  },
+  "DanServicesAdminPackage": {
+    "allOf": [
+      { "$ref": "#/components/schemas/DanServicesPackage" },
+      {
+        "type": "object",
+        "required": ["isActive", "sortOrder"],
+        "properties": {
+          "isActive": { "type": "boolean" },
+          "sortOrder": { "type": "integer", "minimum": 0 }
+        }
+      }
+    ]
+  },
+  "PutAdminDanServicesPackageBody": {
+    "type": "object",
+    "required": [
+      "nameEn",
+      "nameAr",
+      "cups",
+      "hours",
+      "baristas",
+      "cornerId",
+      "price",
+      "currencyCode",
+      "illustrative",
+      "noticeEn",
+      "noticeAr",
+      "conceptNoticeEn",
+      "conceptNoticeAr",
+      "sortOrder"
+    ],
+    "properties": {
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" },
+      "cups": { "type": "integer", "minimum": 1 },
+      "hours": { "type": "integer", "minimum": 1 },
+      "baristas": { "type": "integer", "minimum": 1 },
+      "cornerId": { "type": "string" },
+      "price": { "$ref": "#/components/schemas/DanServicesMoney" },
+      "currencyCode": { "type": "string", "enum": ["SAR"] },
+      "illustrative": { "type": "boolean", "enum": [true] },
+      "noticeEn": { "type": "string" },
+      "noticeAr": { "type": "string" },
+      "conceptNoticeEn": { "type": "string" },
+      "conceptNoticeAr": { "type": "string" },
+      "sortOrder": { "type": "integer", "minimum": 0 }
+    },
+    "additionalProperties": false
+  },
+  "DanServicesAdminPackageListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": {
+        "type": "object",
+        "required": ["packages", "pagination"],
+        "properties": {
+          "packages": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DanServicesAdminPackage" }
+          },
+          "pagination": { "$ref": "#/components/schemas/CustomerMenuPagination" }
+        }
+      }
+    }
+  },
+  "DanServicesAdminPackageDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": { "$ref": "#/components/schemas/DanServicesAdminPackage" }
+    }
+  },
+  "DanServicesCropsPageData": {
+    "type": "object",
+    "required": ["titleEn", "titleAr", "headlineEn", "headlineAr"],
+    "properties": {
+      "titleEn": { "type": "string" },
+      "titleAr": { "type": "string" },
+      "headlineEn": { "type": "string" },
+      "headlineAr": { "type": "string" }
+    }
+  },
+  "DanServicesCropsPageSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": { "$ref": "#/components/schemas/DanServicesCropsPageData" }
+    }
+  },
+  "PutAdminDanServicesCropsPageBody": {
+    "$ref": "#/components/schemas/DanServicesCropsPageData"
+  },
+  "DanServicesRoasteryHoursDisplayLineBilingual": {
+    "type": "object",
+    "required": ["textEn", "textAr"],
+    "properties": {
+      "textEn": { "type": "string" },
+      "textAr": { "type": "string" },
+      "sortOrder": { "type": "integer", "minimum": 0 }
+    }
+  },
+  "PutAdminDanServicesRoasteryBody": {
+    "type": "object",
+    "minProperties": 1,
+    "properties": {
+      "titleEn": { "type": "string" },
+      "titleAr": { "type": "string" },
+      "headlineEn": { "type": "string" },
+      "headlineAr": { "type": "string" },
+      "sublineEn": { "type": "string" },
+      "sublineAr": { "type": "string" },
+      "googleListingNameEn": { "type": "string" },
+      "googleListingNameAr": { "type": "string" },
+      "addressEn": { "type": "string" },
+      "addressAr": { "type": "string" },
+      "phoneE164": { "type": "string" },
+      "phoneDisplay": { "type": "string" },
+      "latitude": { "type": "number" },
+      "longitude": { "type": "number" },
+      "mapsUrl": { "type": "string" },
+      "timezone": { "type": "string" },
+      "sourceCheckedOn": { "type": "string", "nullable": true },
+      "sourceNoteEn": { "type": "string", "nullable": true },
+      "sourceNoteAr": { "type": "string", "nullable": true },
+      "noticeEn": { "type": "string" },
+      "noticeAr": { "type": "string" },
+      "hours": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesRoasteryHoursRow" }
+      },
+      "hoursDisplayLines": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/DanServicesRoasteryHoursDisplayLineBilingual" }
+      }
+    }
+  },
+  "DanServicesAdminRoastery": {
+    "allOf": [
+      { "$ref": "#/components/schemas/DanServicesRoasteryData" },
+      {
+        "type": "object",
+        "required": ["isActive"],
+        "properties": {
+          "isActive": { "type": "boolean" }
+        }
+      }
+    ]
+  },
+  "DanServicesAdminRoasterySuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": { "$ref": "#/components/schemas/DanServicesAdminRoastery" }
+    }
+  },
+  "DanServiceDrinkProductRef": {
+    "type": "object",
+    "required": ["id", "nameEn", "nameAr"],
+    "properties": {
+      "id": { "type": "string", "format": "uuid" },
+      "nameEn": { "type": "string" },
+      "nameAr": { "type": "string" }
+    }
+  },
+  "DanServiceEnquiryStaffDetail": {
+    "allOf": [
+      { "$ref": "#/components/schemas/DanServiceEnquiryPublic" },
+      {
+        "type": "object",
+        "properties": {
+          "drinkProducts": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/DanServiceDrinkProductRef" }
+          }
+        }
+      }
+    ]
+  },
+  "DanServiceEnquiryStaffDetailSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean" },
+      "data": { "$ref": "#/components/schemas/DanServiceEnquiryStaffDetail" }
+    }
+  }
+}

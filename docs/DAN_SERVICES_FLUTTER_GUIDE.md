@@ -1,10 +1,10 @@
 # Dan Services — Flutter Integration Guide
 
-OpenAPI version: **1.27.0**  
+OpenAPI version: **1.29.0**  
 Tag: **DanServices**  
 Swagger UI (local): http://localhost:3001/api-docs → select **Customer**
 
-> **Status:** Runtime APIs are live. Content is **source English only** — Flutter owns localization (AR/EN UI strings). Call with `X-Organization-Slug: dan-cafe` (local/ngrok).
+> **Status:** Runtime APIs are live. **Catalogue content (crops, corners, corner choices, packages, roastery)** is tenant-scoped in the database with bilingual `*En` / `*Ar` fields. Hub, business and hospitality navigation tiles remain static bilingual copy in the backend (not CMS). Call with `X-Organization-Slug: dan-cafe` (local/ngrok).
 
 ## 1. Shared conventions
 
@@ -13,7 +13,7 @@ Swagger UI (local): http://localhost:3001/api-docs → select **Customer**
 | Base URL (local) | `http://localhost:3001` |
 | Tenant header | `X-Organization-Slug: dan-cafe` (local). Production resolves tenant from API hostname. |
 | Content type | `application/json` only |
-| Localization | **Backend does not localize.** Content fields are plain English (`title`, `headline`, `name`, …). No `*En`/`*Ar` pairs and no `?lang=` on Services content. Flutter maps copy for AR/EN. |
+| Localization | **Dynamic catalogue** returns `nameEn`/`nameAr` (and matching field pairs). **Static hub** sections use the same pattern. Pick EN or AR in Flutter from these fields; there is no `?lang=` switch. |
 | Money | Decimal **string** + `currencyCode: "SAR"` (e.g. `"140.00"`) |
 | Success | `{ "success": true, "message": "...?", "data": { ... } }` |
 | Error | `{ "success": false, "error": "STABLE_CODE", "message": "..." }` |
@@ -162,9 +162,11 @@ POST /api/customer/services/enquiries
 Authorization: Bearer <CUSTOMER_ACCESS_TOKEN>
 X-Organization-Slug: dan-cafe
 Content-Type: application/json
+Idempotency-Key: <optional-client-uuid-or-stable-key>
 ```
 
 - **201** on success  
+- Optional **`Idempotency-Key`** header: repeat POST with the same key and identical body returns the original enquiry (guards against network retries).
 - Customer id comes from the **token** — ignore any customer id in the body  
 - One endpoint for all eight `type` values
 
@@ -361,7 +363,7 @@ Returns contact + type-specific fields + sample snapshot + drink ids + status.
 | Existing | GET | `/api/branches/{branchId}/menu` (+ `excludeCategoryCodes`) |
 | Existing | GET | `/api/branches/{branchId}/menu/categories` |
 
-Staff inbox (`/api/staff/services/enquiries*`) is ERP-only — not used by the customer Flutter app.
+Staff inbox (`/api/staff/services/enquiries*`, **ADMIN** or **MANAGER**) is ERP-only — not used by the customer Flutter app. Supports `search` (reference, name, phone), `type`, `status`, pagination. Catalogue management: `/api/admin/dan-services/*` (**organization ADMIN** only) — Phase 3 ERP UI.
 
 ---
 

@@ -6,14 +6,16 @@ import {
 } from '@prisma/client-organization';
 import { DateTime } from 'luxon';
 
+import { createHash } from 'node:crypto';
+
 import { resolveDefaultPhoneRegion } from '../auth/phone/phoneRegion';
 import { textLooksLikeBakery } from './bakeryFilter';
 import {
-  findCornerById,
-  findCropById,
-  findPackageById,
-  isCornerChoiceId,
-} from './content/catalogues';
+  findActiveCornerById,
+  findActiveCropById,
+  findActivePackageById,
+  isActiveCornerChoiceId,
+} from './catalogue/catalogueRepository';
 import { DanServicesError } from './errors';
 import { toDanServiceEnquiryCreateData } from './enquiryDto';
 import { normalizeSaudiMobileToE164 } from './normalizeEnquiryPhone';
@@ -46,6 +48,21 @@ export type CreateDanServiceEnquiryInput = {
   sampleType?: DanServiceSampleType | null;
   sampleId?: string | null;
 };
+
+export type CreateDanServiceEnquiryServiceInput = {
+  organizationPrisma: OrganizationPrismaClient;
+  organizationSlug: string;
+  customerUserId: string;
+  body: CreateDanServiceEnquiryInput;
+  idempotencyKey?: string | null;
+};
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function buildEnquiryFingerprint(body: CreateDanServiceEnquiryInput): string {
+  return createHash('sha256').update(JSON.stringify(body)).digest('hex');
+}
 
 function trimOrNull(value: string | null | undefined, max: number): string | null {
   if (value === undefined || value === null) return null;
@@ -164,6 +181,13 @@ async function assertNonBakeryDrinkProducts(
     });
   }
   const unique = [...new Set(drinkProductIds)];
+  for (const id of unique) {
+    if (id.startsWith('demo-') || !UUID_RE.test(id)) {
+      throw new DanServicesError('VALIDATION_ERROR', 400, 'Invalid drinkProductId', {
+        drinkProductIds: 'Each drinkProductId must be a valid active menu product UUID',
+      });
+    }
+  }
   const products = await organizationPrisma.product.findMany({
     where: { id: { in: unique }, isActive: true },
     select: {
@@ -196,34 +220,37 @@ async function assertNonBakeryDrinkProducts(
   }
 }
 
-function buildSampleSnapshot(input: CreateDanServiceEnquiryInput): {
+async function buildSampleSnapshot(
+  organizationPrisma: OrganizationPrismaClient,
+  input: CreateDanServiceEnquiryInput,
+): Promise<{
   sampleType: DanServiceSampleType | null;
   sampleId: string | null;
   illustrative: boolean;
   snapshot: Prisma.InputJsonValue | null;
-} {
+}> {
   const sampleId = trimOrNull(input.sampleId, 64);
   const sampleType = input.sampleType ?? null;
   if (!sampleId) {
     return { sampleType: null, sampleId: null, illustrative: true, snapshot: null };
   }
+  const resolvedSampleId = sampleId;
 
-  if (sampleType === 'CROP' || (!sampleType && findCropById(sampleId))) {
-    const crop = findCropById(sampleId);
-    if (!crop) {
-      throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
-        sampleId: 'Unknown crop sampleId',
-      });
-    }
+  async function cropSnapshot() {
+    const crop = await findActiveCropById(organizationPrisma, resolvedSampleId, {
+      allowInactive: true,
+    });
+    if (!crop) return null;
     return {
-      sampleType: 'CROP',
+      sampleType: 'CROP' as const,
       sampleId: crop.id,
       illustrative: true,
       snapshot: {
         sampleType: 'CROP',
         sampleId: crop.id,
-        name: crop.name,
-        price: crop.price,
+        name: crop.nameEn,
+        nameEn: crop.nameEn,
+        price: crop.price.toString(),
         currencyCode: 'SAR',
         illustrative: true,
         isQuote: false,
@@ -232,22 +259,21 @@ function buildSampleSnapshot(input: CreateDanServiceEnquiryInput): {
     };
   }
 
-  if (sampleType === 'CORNER' || (!sampleType && findCornerById(sampleId))) {
-    const corner = findCornerById(sampleId);
-    if (!corner) {
-      throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
-        sampleId: 'Unknown corner sampleId',
-      });
-    }
+  async function cornerSnapshot() {
+    const corner = await findActiveCornerById(organizationPrisma, resolvedSampleId, {
+      allowInactive: true,
+    });
+    if (!corner) return null;
     return {
-      sampleType: 'CORNER',
+      sampleType: 'CORNER' as const,
       sampleId: corner.id,
       illustrative: true,
       snapshot: {
         sampleType: 'CORNER',
         sampleId: corner.id,
-        name: corner.name,
-        price: corner.price,
+        name: corner.nameEn,
+        nameEn: corner.nameEn,
+        price: corner.price.toString(),
         currencyCode: 'SAR',
         illustrative: true,
         isQuote: false,
@@ -256,22 +282,21 @@ function buildSampleSnapshot(input: CreateDanServiceEnquiryInput): {
     };
   }
 
-  if (sampleType === 'PACKAGE' || (!sampleType && findPackageById(sampleId))) {
-    const pkg = findPackageById(sampleId);
-    if (!pkg) {
-      throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
-        sampleId: 'Unknown package sampleId',
-      });
-    }
+  async function packageSnapshot() {
+    const pkg = await organizationPrisma.danServicePackage.findUnique({
+      where: { id: resolvedSampleId },
+    });
+    if (!pkg) return null;
     return {
-      sampleType: 'PACKAGE',
+      sampleType: 'PACKAGE' as const,
       sampleId: pkg.id,
       illustrative: true,
       snapshot: {
         sampleType: 'PACKAGE',
         sampleId: pkg.id,
-        name: pkg.name,
-        price: pkg.price,
+        name: pkg.nameEn,
+        nameEn: pkg.nameEn,
+        price: pkg.price.toString(),
         currencyCode: 'SAR',
         illustrative: true,
         isQuote: false,
@@ -280,18 +305,68 @@ function buildSampleSnapshot(input: CreateDanServiceEnquiryInput): {
     };
   }
 
-  throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
-    sampleId: 'Unknown sampleId',
-  });
+  if (sampleType === 'CROP') {
+    const built = await cropSnapshot();
+    if (!built) {
+      throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
+        sampleId: 'Unknown crop sampleId',
+      });
+    }
+    return built;
+  }
+  if (sampleType === 'CORNER') {
+    const built = await cornerSnapshot();
+    if (!built) {
+      throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
+        sampleId: 'Unknown corner sampleId',
+      });
+    }
+    return built;
+  }
+  if (sampleType === 'PACKAGE') {
+    const built = await packageSnapshot();
+    if (!built) {
+      throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
+        sampleId: 'Unknown package sampleId',
+      });
+    }
+    return built;
+  }
+
+  const built =
+    (await cropSnapshot()) ?? (await cornerSnapshot()) ?? (await packageSnapshot());
+  if (!built) {
+    throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown sampleId', {
+      sampleId: 'Unknown sampleId',
+    });
+  }
+  return built;
 }
 
-export async function createDanServiceEnquiry(input: {
-  organizationPrisma: OrganizationPrismaClient;
-  organizationSlug: string;
-  customerUserId: string;
-  body: CreateDanServiceEnquiryInput;
-}) {
+export async function createDanServiceEnquiry(input: CreateDanServiceEnquiryServiceInput) {
   const body = input.body;
+  const idempotencyKey = trimOrNull(input.idempotencyKey ?? null, 128);
+  const fingerprint = buildEnquiryFingerprint(body);
+
+  if (idempotencyKey) {
+    const existingKey = await input.organizationPrisma.danServiceEnquiryIdempotencyKey.findUnique({
+      where: {
+        customerUserId_idempotencyKey: {
+          customerUserId: input.customerUserId,
+          idempotencyKey,
+        },
+      },
+      include: { enquiry: true },
+    });
+    if (existingKey) {
+      if (existingKey.requestFingerprint !== fingerprint) {
+        throw new DanServicesError('VALIDATION_ERROR', 409, 'Idempotency key reused', {
+          idempotencyKey: 'Idempotency-Key was already used with a different request body',
+        });
+      }
+      return toDanServiceEnquiryCreateData(existingKey.enquiry);
+    }
+  }
   const fullName = requireTrimmed(body.fullName, 'fullName', 200);
   const city = requireTrimmed(body.city, 'city', 120);
 
@@ -306,7 +381,7 @@ export async function createDanServiceEnquiry(input: {
   }
 
   const email = validateEmail(body.email, body.type === 'CAREERS');
-  const sample = buildSampleSnapshot(body);
+  const sample = await buildSampleSnapshot(input.organizationPrisma, body);
 
   const data: Prisma.DanServiceEnquiryCreateInput = {
     reference: await allocateReference(
@@ -403,17 +478,23 @@ export async function createDanServiceEnquiry(input: {
 
       if (body.type === 'CORNER') {
         const cornerId = trimOrNull(body.cornerId, 64);
-        if (!cornerId || !isCornerChoiceId(cornerId)) {
+        if (
+          !cornerId ||
+          !(await isActiveCornerChoiceId(input.organizationPrisma, cornerId))
+        ) {
           throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown cornerId', {
-            cornerId: 'cornerId must be dan-booth, custom, espresso, brew-bar, or signature',
+            cornerId: 'cornerId must be an active corner choice',
           });
         }
         data.cornerId = cornerId;
       } else if (body.type === 'PACKAGE') {
         const cornerId = trimOrNull(body.cornerId, 64);
-        if (!cornerId || !findCornerById(cornerId)) {
+        const pricedCorner = cornerId
+          ? await findActiveCornerById(input.organizationPrisma, cornerId)
+          : null;
+        if (!pricedCorner) {
           throw new DanServicesError('VALIDATION_ERROR', 400, 'Unknown cornerId', {
-            cornerId: 'PACKAGE requires a priced cornerId (espresso, brew-bar, signature)',
+            cornerId: 'PACKAGE requires an active priced cornerId',
           });
         }
         data.cornerId = cornerId;
@@ -427,6 +508,19 @@ export async function createDanServiceEnquiry(input: {
     }
   }
 
-  const created = await input.organizationPrisma.danServiceEnquiry.create({ data });
+  const created = await input.organizationPrisma.$transaction(async (tx) => {
+    const enquiry = await tx.danServiceEnquiry.create({ data });
+    if (idempotencyKey) {
+      await tx.danServiceEnquiryIdempotencyKey.create({
+        data: {
+          customerUserId: input.customerUserId,
+          idempotencyKey,
+          requestFingerprint: fingerprint,
+          enquiryId: enquiry.id,
+        },
+      });
+    }
+    return enquiry;
+  });
   return toDanServiceEnquiryCreateData(created);
 }

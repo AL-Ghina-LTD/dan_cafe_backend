@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe Customer API",
     "description": "Customer mobile application (Flutter). Phone OTP authentication, branches, and branch menu. Tenant: production API hostname; local dev: X-Organization-Slug header.",
-    "version": "1.27.0"
+    "version": "1.29.0"
   },
   "servers": [
     {
@@ -4641,10 +4641,20 @@
         ]
       },
       "DanServicesMoney": {
-        "type": "string",
-        "description": "Decimal money string (same style as menu price)",
-        "example": "140.00",
-        "pattern": "^\\d+\\.\\d{2}$"
+        "description": "Non-negative illustrative money (SAR). Requests accept a number or string with an optional decimal (0–2 fraction digits), e.g. 150, 150.5, \"140.00\". Normalized to a two-decimal string. Responses use two decimals (e.g. \"150.00\").",
+        "oneOf": [
+          {
+            "type": "number",
+            "minimum": 0,
+            "example": 150
+          },
+          {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,2})?$",
+            "example": "140.00"
+          }
+        ],
+        "example": "140.00"
       },
       "DanServicesValidationErrorResponse": {
         "allOf": [
@@ -4680,8 +4690,10 @@
         "type": "object",
         "required": [
           "code",
-          "title",
-          "meta"
+          "titleEn",
+          "titleAr",
+          "metaEn",
+          "metaAr"
         ],
         "properties": {
           "code": {
@@ -4693,10 +4705,20 @@
               "CAREERS"
             ]
           },
-          "title": {
+          "titleEn": {
             "type": "string"
           },
-          "meta": {
+          "titleAr": {
+            "type": "string"
+          },
+          "shortTitleAr": {
+            "type": "string",
+            "description": "Optional shorter Arabic title (e.g. hospitality)"
+          },
+          "metaEn": {
+            "type": "string"
+          },
+          "metaAr": {
             "type": "string"
           }
         }
@@ -4705,43 +4727,72 @@
         "type": "object",
         "required": [
           "imagePath",
-          "eyebrow",
-          "title",
-          "subtitle",
-          "headline",
-          "subline",
-          "footer",
+          "eyebrowEn",
+          "eyebrowAr",
+          "titleEn",
+          "titleAr",
+          "subtitleEn",
+          "subtitleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
+          "footerEn",
+          "footerAr",
           "sections"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "imagePath": {
             "type": "string",
             "example": "assets/images/services/dan_services_menu_bw.png"
           },
-          "eyebrow": {
+          "eyebrowEn": {
             "type": "string",
             "example": "BEYOND THE CUP"
           },
-          "title": {
+          "eyebrowAr": {
+            "type": "string",
+            "example": "أكثر من قهوة"
+          },
+          "titleEn": {
             "type": "string",
             "example": "Dan Services"
           },
-          "subtitle": {
+          "titleAr": {
+            "type": "string",
+            "example": "خدمات دان"
+          },
+          "subtitleEn": {
             "type": "string",
             "example": "Business, roastery, events & careers"
           },
-          "headline": {
+          "subtitleAr": {
+            "type": "string",
+            "example": "الأعمال، المحمصة، الضيافة والتوظيف"
+          },
+          "headlineEn": {
             "type": "string",
             "example": "Dan, for every occasion."
           },
-          "subline": {
+          "headlineAr": {
+            "type": "string",
+            "example": "دان، لكل مناسبة."
+          },
+          "sublineEn": {
             "type": "string",
             "example": "For your business, your gathering and your next career move."
           },
-          "footer": {
+          "sublineAr": {
+            "type": "string",
+            "example": "لأعمالك، لمناسبتك، ولخطوتك المهنية القادمة."
+          },
+          "footerEn": {
             "type": "string",
             "example": "These are preview forms. They do not send information or create a booking."
+          },
+          "footerAr": {
+            "type": "string",
+            "example": "هذه نماذج تجريبية. لا تُرسل أي معلومات ولا تُنشئ حجزًا."
           },
           "sections": {
             "type": "array",
@@ -4773,32 +4824,47 @@
           "success": true,
           "data": {
             "imagePath": "assets/images/services/dan_services_menu_bw.png",
-            "eyebrow": "BEYOND THE CUP",
-            "title": "Dan Services",
-            "subtitle": "Business, roastery, events & careers",
-            "headline": "Dan, for every occasion.",
-            "subline": "For your business, your gathering and your next career move.",
-            "footer": "These are preview forms. They do not send information or create a booking.",
+            "eyebrowEn": "BEYOND THE CUP",
+            "eyebrowAr": "أكثر من قهوة",
+            "titleEn": "Dan Services",
+            "titleAr": "خدمات دان",
+            "subtitleEn": "Business, roastery, events & careers",
+            "subtitleAr": "الأعمال، المحمصة، الضيافة والتوظيف",
+            "headlineEn": "Dan, for every occasion.",
+            "headlineAr": "دان، لكل مناسبة.",
+            "sublineEn": "For your business, your gathering and your next career move.",
+            "sublineAr": "لأعمالك، لمناسبتك، ولخطوتك المهنية القادمة.",
+            "footerEn": "These are preview forms. They do not send information or create a booking.",
+            "footerAr": "هذه نماذج تجريبية. لا تُرسل أي معلومات ولا تُنشئ حجزًا.",
             "sections": [
               {
                 "code": "BUSINESS",
-                "title": "For business",
-                "meta": "Supply · collaboration · franchise"
+                "titleEn": "For business",
+                "titleAr": "للأعمال",
+                "metaEn": "Supply · collaboration · franchise",
+                "metaAr": "طلب توريد · تعاون · فرنشايز"
               },
               {
                 "code": "ROASTERY",
-                "title": "The roastery",
-                "meta": "Our roastery · crops · coffee supply"
+                "titleEn": "The roastery",
+                "titleAr": "المحمصة",
+                "metaEn": "Our roastery · crops · coffee supply",
+                "metaAr": "عن المحمصة · المحاصيل · طلب توريد القهوة"
               },
               {
                 "code": "HOSPITALITY",
-                "title": "Hospitality & events",
-                "meta": "Dan booth · tailored package · small orders"
+                "titleEn": "Hospitality & events",
+                "titleAr": "الضيافة والحفلات الخارجية",
+                "shortTitleAr": "الضيافة والمناسبات",
+                "metaEn": "Dan booth · tailored package · small orders",
+                "metaAr": "بوث دان · باقة مخصصة · طلبات صغيرة"
               },
               {
                 "code": "CAREERS",
-                "title": "Careers",
-                "meta": "Introduce yourself and your experience"
+                "titleEn": "Careers",
+                "titleAr": "التوظيف",
+                "metaEn": "Introduce yourself and your experience",
+                "metaAr": "عرّفنا بك وبخبرتك"
               }
             ]
           }
@@ -4808,8 +4874,10 @@
         "type": "object",
         "required": [
           "type",
-          "title",
-          "meta"
+          "titleEn",
+          "titleAr",
+          "metaEn",
+          "metaAr"
         ],
         "properties": {
           "type": {
@@ -4820,10 +4888,16 @@
               "FRANCHISE"
             ]
           },
-          "title": {
+          "titleEn": {
             "type": "string"
           },
-          "meta": {
+          "titleAr": {
+            "type": "string"
+          },
+          "metaEn": {
+            "type": "string"
+          },
+          "metaAr": {
             "type": "string"
           }
         }
@@ -4831,28 +4905,48 @@
       "DanServicesBusinessData": {
         "type": "object",
         "required": [
-          "title",
-          "headline",
-          "subline",
-          "notice",
+          "titleEn",
+          "titleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
+          "noticeEn",
+          "noticeAr",
           "enquiries"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Dan for business"
           },
-          "headline": {
+          "titleAr": {
+            "type": "string",
+            "example": "دان للأعمال"
+          },
+          "headlineEn": {
             "type": "string",
             "example": "Let’s create something together."
           },
-          "subline": {
+          "headlineAr": {
+            "type": "string",
+            "example": "لنصنع شيئًا مميزًا معًا."
+          },
+          "sublineEn": {
             "type": "string",
             "example": "Choose an enquiry and tell us about your project."
           },
-          "notice": {
-            "type": "string"
+          "sublineAr": {
+            "type": "string",
+            "example": "اختر نوع الطلب، وأخبرنا عن مشروعك واحتياجك."
+          },
+          "noticeEn": {
+            "type": "string",
+            "example": "Commercial terms need Dan’s review. This preview creates no fees or commitments."
+          },
+          "noticeAr": {
+            "type": "string",
+            "example": "الشروط التجارية تحتاج مراجعة دان. هذه المعاينة لا تُنشئ رسومًا أو التزامات."
           },
           "enquiries": {
             "type": "array",
@@ -4914,12 +5008,16 @@
         "type": "object",
         "required": [
           "id",
-          "title",
-          "headline",
-          "subline",
+          "titleEn",
+          "titleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
           "isPickupBranch",
           "googleListingName",
-          "address",
+          "addressEn",
+          "addressAr",
           "phoneE164",
           "phoneDisplay",
           "latitude",
@@ -4927,12 +5025,14 @@
           "mapsUrl",
           "timezone",
           "sourceCheckedOn",
-          "sourceNote",
-          "notice",
+          "sourceNoteEn",
+          "sourceNoteAr",
+          "noticeEn",
+          "noticeAr",
           "hours",
-          "hoursDisplay"
+          "hoursDisplayEn",
+          "hoursDisplayAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display. isPickupBranch is always false.",
         "properties": {
           "id": {
             "type": "string",
@@ -4941,27 +5041,48 @@
             ],
             "example": "roastery"
           },
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Dan roastery"
           },
-          "headline": {
-            "type": "string"
+          "titleAr": {
+            "type": "string",
+            "example": "محمصة دان"
           },
-          "subline": {
-            "type": "string"
+          "headlineEn": {
+            "type": "string",
+            "example": "Every story starts with a bean."
+          },
+          "headlineAr": {
+            "type": "string",
+            "example": "من الحبة، تبدأ الحكاية."
+          },
+          "sublineEn": {
+            "type": "string",
+            "example": "Explore the sample collection or prepare a supply enquiry."
+          },
+          "sublineAr": {
+            "type": "string",
+            "example": "استكشف المجموعة التجريبية، أو جهّز طلب توريد."
           },
           "isPickupBranch": {
             "type": "boolean",
             "enum": [
               false
-            ]
+            ],
+            "description": "Always false. Roastery is never a pickup branch."
           },
           "googleListingName": {
-            "type": "string"
+            "type": "string",
+            "example": "Dan Beverages — General Administration"
           },
-          "address": {
-            "type": "string"
+          "addressEn": {
+            "type": "string",
+            "example": "Mohammed Al Qazzaz Street, Al Janadiriyah, Riyadh 13612"
+          },
+          "addressAr": {
+            "type": "string",
+            "example": "شارع محمد القزاز، الجنادرية، الرياض 13612"
           },
           "phoneE164": {
             "type": "string",
@@ -4981,7 +5102,8 @@
           },
           "mapsUrl": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "example": "https://maps.app.goo.gl/cUMey5CxRgSyugky9"
           },
           "timezone": {
             "type": "string",
@@ -4992,11 +5114,21 @@
             "format": "date",
             "example": "2026-09-10"
           },
-          "sourceNote": {
-            "type": "string"
+          "sourceNoteEn": {
+            "type": "string",
+            "example": "Supplied Google Maps listing, checked 10 September 2026."
           },
-          "notice": {
-            "type": "string"
+          "sourceNoteAr": {
+            "type": "string",
+            "example": "بيانات من قائمة خرائط جوجل المزوَّدة، تمت مراجعتها في 10 سبتمبر 2026."
+          },
+          "noticeEn": {
+            "type": "string",
+            "example": "This is the client-supplied roastery. Google lists it as Dan Beverages — General Administration. Call before visiting. It is not a pickup branch."
+          },
+          "noticeAr": {
+            "type": "string",
+            "example": "هذه محمصة العميل المزوَّدة. تظهر في خرائط جوجل باسم Dan Beverages — الإدارة العامة. اتصل قبل الزيارة. ليست فرع استلام."
           },
           "hours": {
             "type": "array",
@@ -5004,7 +5136,13 @@
               "$ref": "#/components/schemas/DanServicesRoasteryHoursRow"
             }
           },
-          "hoursDisplay": {
+          "hoursDisplayEn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hoursDisplayAr": {
             "type": "array",
             "items": {
               "type": "string"
@@ -5035,38 +5173,60 @@
         "type": "object",
         "required": [
           "id",
-          "name",
-          "process",
-          "roast",
-          "notes",
-          "brew",
+          "nameEn",
+          "nameAr",
+          "processEn",
+          "processAr",
+          "roastEn",
+          "roastAr",
+          "notesEn",
+          "notesAr",
+          "brewEn",
+          "brewAr",
           "form",
           "packWeightKg",
           "price",
           "currencyCode",
           "illustrative",
-          "priceLine",
-          "packLine",
-          "disclaimer"
+          "priceLineEn",
+          "priceLineAr",
+          "packLineEn",
+          "packLineAr",
+          "disclaimerEn",
+          "disclaimerAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DanServiceCropId"
           },
-          "name": {
+          "nameEn": {
             "type": "string"
           },
-          "process": {
+          "nameAr": {
             "type": "string"
           },
-          "roast": {
+          "processEn": {
             "type": "string"
           },
-          "notes": {
+          "processAr": {
             "type": "string"
           },
-          "brew": {
+          "roastEn": {
+            "type": "string"
+          },
+          "roastAr": {
+            "type": "string"
+          },
+          "notesEn": {
+            "type": "string"
+          },
+          "notesAr": {
+            "type": "string"
+          },
+          "brewEn": {
+            "type": "string"
+          },
+          "brewAr": {
             "type": "string"
           },
           "form": {
@@ -5096,35 +5256,58 @@
               true
             ]
           },
-          "priceLine": {
+          "priceLineEn": {
             "type": "string",
             "example": "Illustrative price only · not a quote"
           },
-          "packLine": {
+          "priceLineAr": {
+            "type": "string",
+            "example": "سعر توضيحي فقط · ليس عرض سعر"
+          },
+          "packLineEn": {
             "type": "string",
             "example": "Whole beans · sample 1 kg pack"
           },
-          "disclaimer": {
-            "type": "string"
+          "packLineAr": {
+            "type": "string",
+            "example": "حبوب كاملة · عبوة تجريبية ١ كجم"
+          },
+          "disclaimerEn": {
+            "type": "string",
+            "example": "Editable sample content. Names, specifications and prices illustrate the concept only. These are not approved Dan products or offers."
+          },
+          "disclaimerAr": {
+            "type": "string",
+            "example": "محتوى تجريبي قابل للتعديل · الأسماء والمواصفات والأسعار للتصوّر فقط، وليست منتجات أو عروضًا معتمدة من دان."
           }
         }
       },
       "DanServicesCropListData": {
         "type": "object",
         "required": [
-          "title",
-          "headline",
+          "titleEn",
+          "titleAr",
+          "headlineEn",
+          "headlineAr",
           "crops",
           "pagination"
         ],
         "properties": {
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Coffee collection"
           },
-          "headline": {
+          "titleAr": {
+            "type": "string",
+            "example": "كتالوج المحاصيل"
+          },
+          "headlineEn": {
             "type": "string",
             "example": "Find your coffee character."
+          },
+          "headlineAr": {
+            "type": "string",
+            "example": "لكل ذائقة، محصول."
           },
           "crops": {
             "type": "array",
@@ -5179,8 +5362,10 @@
         "type": "object",
         "required": [
           "code",
-          "title",
-          "meta"
+          "titleEn",
+          "titleAr",
+          "metaEn",
+          "metaAr"
         ],
         "properties": {
           "code": {
@@ -5191,10 +5376,16 @@
               "SMALL_ORDER"
             ]
           },
-          "title": {
+          "titleEn": {
             "type": "string"
           },
-          "meta": {
+          "titleAr": {
+            "type": "string"
+          },
+          "metaEn": {
+            "type": "string"
+          },
+          "metaAr": {
             "type": "string"
           }
         }
@@ -5202,34 +5393,68 @@
       "DanServicesHospitalityData": {
         "type": "object",
         "required": [
-          "title",
-          "headline",
-          "subline",
+          "titleEn",
+          "titleAr",
+          "hubTitleAr",
+          "headlineEn",
+          "headlineAr",
+          "sublineEn",
+          "sublineAr",
           "imagePath",
-          "notice",
-          "conceptNotice",
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr",
           "tiles"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
-          "title": {
+          "titleEn": {
             "type": "string",
             "example": "Hospitality & events"
           },
-          "headline": {
-            "type": "string"
+          "titleAr": {
+            "type": "string",
+            "example": "الضيافة والمناسبات"
           },
-          "subline": {
-            "type": "string"
+          "hubTitleAr": {
+            "type": "string",
+            "example": "الضيافة والحفلات الخارجية"
+          },
+          "headlineEn": {
+            "type": "string",
+            "example": "Our coffee. Your occasion."
+          },
+          "headlineAr": {
+            "type": "string",
+            "example": "قهوتنا، حيث تحتفل."
+          },
+          "sublineEn": {
+            "type": "string",
+            "example": "Dan’s mobile booth offers hot and cold coffee for gatherings and business events."
+          },
+          "sublineAr": {
+            "type": "string",
+            "example": "يقدّم بوث دان المتنقل قهوة ساخنة وباردة للتجمعات وفعاليات الأعمال."
           },
           "imagePath": {
-            "type": "string"
+            "type": "string",
+            "example": "assets/images/services/dan_services_menu_bw.png"
           },
-          "notice": {
-            "type": "string"
+          "noticeEn": {
+            "type": "string",
+            "example": "Corners and packages are sample concepts, not approved offers. Final price and availability need Dan’s confirmation."
           },
-          "conceptNotice": {
-            "type": "string"
+          "noticeAr": {
+            "type": "string",
+            "example": "الكورنرات والباقات أفكار تجريبية وليست عروضًا معتمدة. السعر النهائي والتوفر يحتاجان تأكيد دان."
+          },
+          "conceptNoticeEn": {
+            "type": "string",
+            "example": "The concept includes corner setup and serving cups. Transport, power, water, tax and extras need a final quotation. Availability is not confirmed."
+          },
+          "conceptNoticeAr": {
+            "type": "string",
+            "example": "يشمل المفهوم تجهيز الكورنر وأكواب التقديم. النقل والكهرباء والماء والضريبة والإضافات تحتاج عرض سعر نهائي. التوفر غير مؤكد."
           },
           "tiles": {
             "type": "array",
@@ -5262,18 +5487,22 @@
         "type": "object",
         "required": [
           "id",
-          "name",
+          "nameEn",
+          "nameAr",
           "size",
           "baristas",
-          "setup",
-          "detail",
+          "setupEn",
+          "setupAr",
+          "detailEn",
+          "detailAr",
           "price",
           "currencyCode",
           "illustrative",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "id": {
             "type": "string",
@@ -5283,7 +5512,10 @@
               "signature"
             ]
           },
-          "name": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
             "type": "string"
           },
           "size": {
@@ -5294,10 +5526,16 @@
             "type": "integer",
             "minimum": 1
           },
-          "setup": {
+          "setupEn": {
             "type": "string"
           },
-          "detail": {
+          "setupAr": {
+            "type": "string"
+          },
+          "detailEn": {
+            "type": "string"
+          },
+          "detailAr": {
             "type": "string"
           },
           "price": {
@@ -5315,10 +5553,16 @@
               true
             ]
           },
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           }
         }
@@ -5328,14 +5572,22 @@
         "required": [
           "corners",
           "pagination",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
         "properties": {
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           },
           "corners": {
@@ -5391,14 +5643,18 @@
         "type": "object",
         "required": [
           "id",
-          "name",
+          "nameEn",
+          "nameAr",
           "priced"
         ],
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DanServiceCornerChoiceId"
           },
-          "name": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
             "type": "string"
           },
           "priced": {
@@ -5410,7 +5666,8 @@
                 "$ref": "#/components/schemas/DanServicesMoney"
               }
             ],
-            "nullable": true
+            "nullable": true,
+            "description": "Present when priced=true"
           },
           "currencyCode": {
             "type": "string",
@@ -5458,7 +5715,8 @@
         "type": "object",
         "required": [
           "id",
-          "name",
+          "nameEn",
+          "nameAr",
           "cups",
           "hours",
           "baristas",
@@ -5466,15 +5724,19 @@
           "price",
           "currencyCode",
           "illustrative",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
-        "description": "Source English copy only. Flutter localizes for display.",
         "properties": {
           "id": {
             "$ref": "#/components/schemas/DanServicePackageId"
           },
-          "name": {
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
             "type": "string"
           },
           "cups": {
@@ -5512,10 +5774,16 @@
               true
             ]
           },
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           }
         }
@@ -5525,14 +5793,22 @@
         "required": [
           "packages",
           "pagination",
-          "notice",
-          "conceptNotice"
+          "noticeEn",
+          "noticeAr",
+          "conceptNoticeEn",
+          "conceptNoticeAr"
         ],
         "properties": {
-          "notice": {
+          "noticeEn": {
             "type": "string"
           },
-          "conceptNotice": {
+          "noticeAr": {
+            "type": "string"
+          },
+          "conceptNoticeEn": {
+            "type": "string"
+          },
+          "conceptNoticeAr": {
             "type": "string"
           },
           "packages": {
@@ -5832,6 +6108,15 @@
             "type": "string"
           },
           "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Display name at submission (unified); legacy snapshots may use nameEn/nameAr only"
+          },
+          "nameEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameAr": {
             "type": "string",
             "nullable": true
           },

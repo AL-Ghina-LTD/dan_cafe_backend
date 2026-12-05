@@ -34,6 +34,7 @@ export async function getStaffServicesEnquiries(req: Request, res: Response): Pr
       limit: query.limit,
       type: query.type,
       status: query.status,
+      search: query.search,
     });
     res.status(200).json({ success: true, data });
   } catch (error) {

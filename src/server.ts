@@ -8,6 +8,7 @@ import {
   adminStaffRoutes,
   adminMembershipRoutes,
   adminReportsRoutes,
+  adminDanServicesRoutes,
   adminSettingsRoutes,
   authRoutes,
   branchesRoutes,
@@ -64,6 +65,7 @@ app.use('/api/admin/staff', adminStaffRoutes);
 app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/membership', adminMembershipRoutes);
 app.use('/api/admin/reports', adminReportsRoutes);
+app.use('/api/admin/dan-services', adminDanServicesRoutes);
 app.use(tenantResolutionErrorHandler);
 
 export default app;
