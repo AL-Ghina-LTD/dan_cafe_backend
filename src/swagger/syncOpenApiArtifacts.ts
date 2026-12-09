@@ -9,7 +9,6 @@ import type { SwaggerSurfaceId } from './surfacePathRegistry';
 const SURFACE_OUTPUT_FILES: Record<SwaggerSurfaceId, string> = {
   customer: 'customer.openapi.json',
   erp: 'erp.openapi.json',
-  superAdmin: 'super-admin.openapi.json',
 };
 
 /** Writes generated surface specs and Flutter customer contract (`swagger.json`). */

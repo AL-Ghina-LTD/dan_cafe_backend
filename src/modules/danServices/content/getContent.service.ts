@@ -36,8 +36,8 @@ export function getDanServicesBusiness() {
 }
 
 export async function getDanServicesRoastery(organizationPrisma: OrganizationPrismaClient) {
-  const { roastery, hours, hoursDisplay } = await getActiveRoastery(organizationPrisma);
-  return toCustomerRoasteryDto(roastery, hours, hoursDisplay);
+  const { roastery, hours } = await getActiveRoastery(organizationPrisma);
+  return toCustomerRoasteryDto(roastery, hours);
 }
 
 export async function listDanServicesCrops(

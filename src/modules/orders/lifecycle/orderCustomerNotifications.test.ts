@@ -20,6 +20,10 @@ import {
 import { renderBilingualTemplate } from '../../notifications/notificationTemplates';
 import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
 import {
+  CANCELLATION_SOURCE,
+  CANCELLED_BY_ACTOR,
+} from '../../../sockets/orderCancellationSocketMeta';
+import {
   resetOrderSocketIoGetterForTest,
   setOrderSocketIoGetterForTest,
   type OrderRealtimePayload,
@@ -501,7 +505,11 @@ describe('order socket dispatch (Phase 2)', () => {
       now,
     });
     assert.equal(prisma.getOutbox()[0].event, ORDER_NOTIFICATION_EVENTS.cancelled);
-    assert.ok(emissions.some((e) => e.payload.event === ORDER_SOCKET_EVENTS.cancelled));
+    const cancelEmit = emissions.find((e) => e.payload.event === ORDER_SOCKET_EVENTS.cancelled);
+    assert.ok(cancelEmit);
+    assert.equal(cancelEmit!.payload.cancellationSource, CANCELLATION_SOURCE.directCustomerCancel);
+    assert.equal(cancelEmit!.payload.cancelledByActor, CANCELLED_BY_ACTOR.customer);
+    assert.ok(cancelEmit!.payload.orderNumber);
   });
 
   it('does not emit when organizationId is omitted', async () => {

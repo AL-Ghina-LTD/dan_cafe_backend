@@ -226,6 +226,7 @@ export const adminDanServicesRoasteryUpdateBodySchema = Joi.object({
   sourceNoteAr: Joi.string().trim().max(4000).allow(null, ''),
   noticeEn: Joi.string().trim().max(4000),
   noticeAr: Joi.string().trim().max(4000),
+  isActive: Joi.boolean(),
   hours: Joi.array()
     .items(
       Joi.object({

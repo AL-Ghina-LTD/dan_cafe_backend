@@ -2,15 +2,14 @@
 
 ## Surfaces
 
-Three **documentation** definitions (one HTTP implementation):
+Two **documentation** definitions (one HTTP implementation):
 
 | Surface | Spec URL | Audience |
 |---------|----------|----------|
 | **Customer** | `/api-docs/customer.json` | Flutter customer app |
 | **ERP** | `/api-docs/erp.json` | Organization ADMIN / MANAGER / EMPLOYEE portal |
-| **Super Admin** | `/api-docs/super-admin.json` | Platform SaaS owner (platform routes only) |
 
-Swagger UI: `/api-docs` — **Select a definition** dropdown (Customer, ERP, Super Admin).
+Swagger UI: `/api-docs` — **Select a definition** dropdown (Customer, ERP).
 
 ## Source of truth
 

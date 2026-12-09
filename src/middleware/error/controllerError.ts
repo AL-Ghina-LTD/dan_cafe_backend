@@ -14,6 +14,7 @@ import { MenuError } from '../../modules/menu/errors';
 import { OrderError } from '../../modules/orders/errors';
 import { StockError } from '../../modules/stock/errors';
 import { DanServicesError } from '../../modules/danServices/errors';
+import { FavouriteError } from '../../modules/favourites/errors';
 import { StaffError } from '../../modules/staff/errors';
 import { TenantResolutionError } from '../../tenant/errors';
 
@@ -32,6 +33,7 @@ type DomainError =
   | StockError
   | StaffError
   | DanServicesError
+  | FavouriteError
   | TenantResolutionError;
 
 const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
@@ -49,6 +51,7 @@ const DOMAIN_ERRORS: Array<new (...args: never[]) => DomainError> = [
   StockError,
   StaffError,
   DanServicesError,
+  FavouriteError,
   TenantResolutionError,
 ];
 

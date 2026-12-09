@@ -8,10 +8,9 @@ import { organizationPrismaRegistry } from './tenantRegistry';
 import { resolveTenant } from './tenantResolver.service';
 import { isDevelopmentSlugHeaderAllowed } from './tenantMode';
 
-/** Route prefixes that skip tenant resolution (legacy + future platform admin). */
+/** Route prefixes that skip tenant resolution. */
 export const TENANT_MIDDLEWARE_SKIP_PREFIXES = [
   '/api/health',
-  '/api/platform',
   '/api-docs',
 ] as const;
 

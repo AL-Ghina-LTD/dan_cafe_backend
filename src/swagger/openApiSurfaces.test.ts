@@ -32,15 +32,26 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.equal(union.size, masterPaths.length);
   });
 
-  it('Customer, ERP and Super Admin specs are valid OpenAPI 3', () => {
-    for (const surface of ['customer', 'erp', 'superAdmin'] as const) {
+  it('Customer and ERP specs are valid OpenAPI 3', () => {
+    for (const surface of ['customer', 'erp'] as const) {
       assertValidOpenApi3(getSurfaceOpenApiDocument(surface));
     }
   });
 
-  it('Master OpenAPI version is 1.29.0', () => {
+  it('Master OpenAPI version is 1.31.0', () => {
     const master = loadMasterOpenApiDocument();
-    assert.equal(master.info.version, '1.29.0');
+    assert.equal(master.info.version, '1.31.0');
+  });
+
+  it('Customer roastery schema exposes bilingual Google listing fields', () => {
+    const doc = getSurfaceOpenApiDocument('customer');
+    const roastery = doc.components?.schemas?.DanServicesRoasteryData as
+      | { required?: string[]; properties?: Record<string, unknown> }
+      | undefined;
+    assert.ok(roastery);
+    assert.ok(roastery.required?.includes('googleListingName'));
+    assert.ok(roastery.required?.includes('googleListingNameEn'));
+    assert.ok(roastery.required?.includes('googleListingNameAr'));
   });
 
   it('Customer contains customer APIs and excludes admin staff CRUD', () => {
@@ -60,6 +71,9 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(paths.includes('/api/customer/services'));
     assert.ok(paths.includes('/api/customer/services/enquiries'));
     assert.ok(paths.includes('/api/customer/services/crops/{id}'));
+    assert.ok(paths.includes('/api/customer/favourites'));
+    assert.ok(paths.includes('/api/customer/favourites/{productId}'));
+    assert.ok(paths.includes('/api/branches/{branchId}/menu'));
     assert.ok(!paths.includes('/api/staff/services/enquiries'));
     assert.ok(!paths.includes('/api/admin/membership/lookup'));
     assert.ok(!paths.includes('/api/admin/staff'));
@@ -108,11 +122,6 @@ describe('OpenAPI multi-surface Swagger', () => {
     assert.ok(!paths.includes('/api/me/device-tokens'));
   });
 
-  it('Super Admin only documents existing platform endpoints (health today)', () => {
-    const paths = Object.keys(getSurfaceOpenApiDocument('superAdmin').paths);
-    assert.deepEqual(paths, ['/api/health']);
-  });
-
   it('shared auth endpoints appear on Customer and ERP', () => {
     for (const shared of ['/api/auth/token/refresh', '/api/auth/logout']) {
       assert.ok(pathsForSurface('customer').includes(shared));
@@ -120,15 +129,15 @@ describe('OpenAPI multi-surface Swagger', () => {
     }
   });
 
-  it('health appears on all three surfaces', () => {
-    for (const surface of ['customer', 'erp', 'superAdmin'] as const) {
+  it('health appears on Customer and ERP', () => {
+    for (const surface of ['customer', 'erp'] as const) {
       assert.ok(pathsForSurface(surface).includes('/api/health'));
     }
   });
 
   it('each surface document is standalone (components refs resolve)', () => {
     const master = loadMasterOpenApiDocument();
-    for (const surface of ['customer', 'erp', 'superAdmin'] as SwaggerSurfaceId[]) {
+    for (const surface of ['customer', 'erp'] as SwaggerSurfaceId[]) {
       const doc = buildSurfaceOpenApiDocument(master, surface);
       const raw = JSON.stringify(doc);
       const refs = [...raw.matchAll(/"#\/components\/[^"]+"/g)].map((m) => m[0].slice(1, -1));
@@ -143,12 +152,11 @@ describe('OpenAPI multi-surface Swagger', () => {
     }
   });
 
-  it('Swagger UI exposes three definitions', () => {
-    assert.equal(SWAGGER_UI_URLS.length, 3);
+  it('Swagger UI exposes Customer and ERP definitions', () => {
+    assert.equal(SWAGGER_UI_URLS.length, 2);
     const names = SWAGGER_UI_URLS.map((u) => u.name).sort();
-    assert.deepEqual(names, ['Customer', 'ERP', 'Super Admin']);
+    assert.deepEqual(names, ['Customer', 'ERP']);
     assert.ok(SWAGGER_UI_URLS.some((u) => u.url === '/api-docs/customer.json'));
     assert.ok(SWAGGER_UI_URLS.some((u) => u.url === '/api-docs/erp.json'));
-    assert.ok(SWAGGER_UI_URLS.some((u) => u.url === '/api-docs/super-admin.json'));
   });
 });

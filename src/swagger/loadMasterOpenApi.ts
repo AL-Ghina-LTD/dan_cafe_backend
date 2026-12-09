@@ -18,7 +18,7 @@ function resolveMasterSpecPath(): string {
   return candidates[0];
 }
 
-/** Full API inventory used to derive Customer / ERP / Super Admin specs. */
+/** Full API inventory used to derive Customer and ERP specs. */
 export function loadMasterOpenApiDocument(): OpenApiDocument {
   if (cachedMaster) {
     return cachedMaster;

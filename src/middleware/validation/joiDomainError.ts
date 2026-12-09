@@ -12,6 +12,7 @@ import { MenuError, type MenuErrorCode } from '../../modules/menu/errors';
 import { OrderError, type OrderErrorCode } from '../../modules/orders/errors';
 import { StockError, type StockErrorCode } from '../../modules/stock/errors';
 import { DanServicesError, type DanServicesErrorCode } from '../../modules/danServices/errors';
+import { FavouriteError, type FavouriteErrorCode } from '../../modules/favourites/errors';
 import { StaffError, type StaffErrorCode } from '../../modules/staff/errors';
 
 export type ValidationDomain =
@@ -27,7 +28,8 @@ export type ValidationDomain =
   | 'orders'
   | 'staff'
   | 'stock'
-  | 'danServices';
+  | 'danServices'
+  | 'favourites';
 
 function messageFromDetail(detail: ValidationErrorItem): string {
   if (detail.type === 'object.min' && detail.context?.limit === 1) {
@@ -180,6 +182,16 @@ export function throwFromJoiError(
     );
   }
 
+  if (domain === 'favourites') {
+    throw new FavouriteError(
+      ((detail.context?.favouriteCode as FavouriteErrorCode | undefined) ??
+        (defaultCode as FavouriteErrorCode | undefined) ??
+        'VALIDATION_ERROR') as FavouriteErrorCode,
+      400,
+      message,
+    );
+  }
+
   throw new AuthError(
     ((detail.context?.authCode as AuthErrorCode | undefined) ??
       (defaultCode as AuthErrorCode | undefined) ??
@@ -233,6 +245,9 @@ function throwGeneric(domain: ValidationDomain, code: string, message: string): 
   }
   if (domain === 'danServices') {
     throw new DanServicesError(code as DanServicesErrorCode, 400, message);
+  }
+  if (domain === 'favourites') {
+    throw new FavouriteError(code as FavouriteErrorCode, 400, message);
   }
   throw new AuthError(code as AuthErrorCode, 400, message);
 }

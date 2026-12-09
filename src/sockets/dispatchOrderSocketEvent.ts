@@ -1,9 +1,14 @@
 import { getSocketIoServer } from './socketIoHolder';
 import { branchRoomName, customerRoomName } from './socketRooms';
 import {
+  ORDER_SOCKET_EVENTS,
   buildOrderSocketEventId,
   type OrderSocketEventName,
 } from './orderSocketEvents';
+import type {
+  CancellationSource,
+  CancelledByActor,
+} from './orderCancellationSocketMeta';
 
 export interface OrderRealtimePayload {
   eventId: string;
@@ -12,6 +17,11 @@ export interface OrderRealtimePayload {
   organizationId: string;
   branchId: string;
   occurredAt: string;
+  /** Present on `order.placed` for staff/customer UI; omitted on other events. */
+  orderNumber?: string;
+  /** Present on `order.cancelled` when populated from server-side lifecycle. */
+  cancelledByActor?: CancelledByActor;
+  cancellationSource?: CancellationSource;
 }
 
 export interface DispatchOrderSocketEventInput {
@@ -21,6 +31,10 @@ export interface DispatchOrderSocketEventInput {
   customerUserId: string;
   event: OrderSocketEventName;
   occurredAt?: Date;
+  /** From committed order row (`order.placed` / `order.cancelled`). */
+  orderNumber?: string;
+  cancelledByActor?: CancelledByActor;
+  cancellationSource?: CancellationSource;
 }
 
 type SocketIoGetter = () => ReturnType<typeof getSocketIoServer>;
@@ -51,6 +65,26 @@ export function dispatchOrderSocketEvent(input: DispatchOrderSocketEventInput): 
     branchId: input.branchId,
     occurredAt,
   };
+
+  if (input.event === ORDER_SOCKET_EVENTS.placed) {
+    const trimmed = input.orderNumber?.trim();
+    if (trimmed) {
+      payload.orderNumber = trimmed;
+    }
+  }
+
+  if (input.event === ORDER_SOCKET_EVENTS.cancelled) {
+    const trimmed = input.orderNumber?.trim();
+    if (trimmed) {
+      payload.orderNumber = trimmed;
+    }
+    if (input.cancelledByActor) {
+      payload.cancelledByActor = input.cancelledByActor;
+    }
+    if (input.cancellationSource) {
+      payload.cancellationSource = input.cancellationSource;
+    }
+  }
 
   const branchRoom = branchRoomName(input.organizationId, input.branchId);
   const customerRoom = customerRoomName(input.organizationId, input.customerUserId);

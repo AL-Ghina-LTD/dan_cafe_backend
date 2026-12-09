@@ -1,5 +1,11 @@
 import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
-import { CupRewardGrantStatus, CupRewardTransactionType, OrderStatus } from '@prisma/client-organization';
+import {
+  BranchAcceptanceStatus,
+  CupRewardGrantStatus,
+  CupRewardTransactionType,
+  OrderStatus,
+  PaymentStatus,
+} from '@prisma/client-organization';
 
 import { BUSINESS_CONFIG_KEYS } from '../businessConfig/registry';
 
@@ -172,19 +178,37 @@ export function attachCupMockToTx(tx: Record<string, unknown>, state: CupMockSta
       orderBy,
       select,
     }: {
-      where: { customerUserId: string; status: CupRewardGrantStatus };
-      orderBy: { earnedAt: 'asc' | 'desc' };
-      select: { rewardValueMinor: true };
+      where: {
+        id?: string;
+        customerUserId?: string;
+        status?: CupRewardGrantStatus;
+        redeemedOrderId?: string;
+      };
+      orderBy?: { earnedAt: 'asc' | 'desc' };
+      select?: { rewardValueMinor?: true; id?: true };
     }) => {
-      const sorted = grantsOf(state)
-        .filter(
-          (g) => g.customerUserId === where.customerUserId && g.status === where.status,
-        )
-        .sort((a, b) => a.earnedAt.getTime() - b.earnedAt.getTime());
-      const row = orderBy.earnedAt === 'asc' ? sorted[0] : sorted[sorted.length - 1];
+      let candidates = grantsOf(state).filter((g) => {
+        if (where.id && g.id !== where.id) return false;
+        if (where.customerUserId && g.customerUserId !== where.customerUserId) return false;
+        if (where.status && g.status !== where.status) return false;
+        if (where.redeemedOrderId && g.redeemedOrderId !== where.redeemedOrderId) {
+          return false;
+        }
+        return true;
+      });
+      if (orderBy) {
+        candidates = candidates.sort((a, b) => a.earnedAt.getTime() - b.earnedAt.getTime());
+        if (orderBy.earnedAt === 'desc') {
+          candidates.reverse();
+        }
+      }
+      const row = candidates[0];
       if (!row) return null;
-      if (select.rewardValueMinor) {
+      if (select?.rewardValueMinor) {
         return { rewardValueMinor: row.rewardValueMinor };
+      }
+      if (select?.id) {
+        return { id: row.id };
       }
       return row;
     },
@@ -310,6 +334,11 @@ type CupMockOrderState = {
   cupRewardValueMinor?: number;
   cupRewardConfigSnapshotJson?: unknown;
   customerUserId?: string;
+  branchAcceptanceStatus?: BranchAcceptanceStatus;
+  branchResponseDeadlineAt?: Date | null;
+  paymentStatus?: PaymentStatus;
+  orderNumber?: string;
+  stockRestoredAt?: Date | null;
 };
 
 export function buildStandaloneCupPrisma(
@@ -339,7 +368,217 @@ export function buildStandaloneCupPrisma(
   const tx: Record<string, unknown> = {};
   attachCupMockToTx(tx, state);
 
+  const priorQueryRaw = tx.$queryRaw as
+    | ((strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown[]>)
+    | undefined;
+  tx.$queryRaw = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const sql = strings.join('');
+    if (sql.includes('FROM orders') && sql.includes('FOR UPDATE')) {
+      const orderId = values[0] as string;
+      if (orderState[orderId]) {
+        return [{ id: orderId }];
+      }
+      return [];
+    }
+    if (priorQueryRaw) {
+      return priorQueryRaw(strings, ...values);
+    }
+    return [];
+  };
+
+  tx.orderStatusEvent = { create: async () => ({ id: 'evt-mock' }) };
+  tx.loyaltyTransaction = { findFirst: async () => null };
+  tx.notificationOutbox = {
+    findUnique: async () => null,
+    create: async () => ({ id: 'outbox-mock', status: 'PENDING' }),
+  };
+
+  const orderMatchesWhere = (
+    id: string,
+    row: CupMockOrderState,
+    where: {
+      customerUserId?: string;
+      cupRewardUsed?: boolean;
+      cupRewardRestoredAt?: null;
+      cupRewardGrantId?: { not: null };
+      status?: { notIn?: OrderStatus[] };
+      OR?: Array<Record<string, unknown>>;
+    },
+  ): boolean => {
+    const customerUserId =
+      row.customerUserId ?? '11111111-1111-4111-8111-111111111111';
+    if (where.customerUserId && where.customerUserId !== customerUserId) {
+      return false;
+    }
+    if (where.cupRewardUsed === true && !row.cupRewardUsed) {
+      return false;
+    }
+    if (where.cupRewardRestoredAt === null && row.cupRewardRestoredAt != null) {
+      return false;
+    }
+    if (where.cupRewardGrantId?.not === null && !row.cupRewardGrantId) {
+      return false;
+    }
+    const whereExt = where as {
+      status?: OrderStatus | { notIn?: OrderStatus[] };
+      branchAcceptanceStatus?: BranchAcceptanceStatus;
+      branchResponseDeadlineAt?: { lte?: Date; gt?: Date };
+      paymentStatus?: PaymentStatus;
+    };
+    if (typeof whereExt.status === 'string' && whereExt.status !== row.status) {
+      return false;
+    }
+    if (where.status?.notIn && where.status.notIn.includes(row.status)) {
+      return false;
+    }
+    const branchAcceptanceStatus =
+      row.branchAcceptanceStatus ?? BranchAcceptanceStatus.ACCEPTED;
+    if (
+      whereExt.branchAcceptanceStatus &&
+      whereExt.branchAcceptanceStatus !== branchAcceptanceStatus
+    ) {
+      return false;
+    }
+    const paymentStatus = row.paymentStatus ?? PaymentStatus.PAID;
+    if (whereExt.paymentStatus && whereExt.paymentStatus !== paymentStatus) {
+      return false;
+    }
+    if (
+      whereExt.branchResponseDeadlineAt?.lte &&
+      (!row.branchResponseDeadlineAt ||
+        row.branchResponseDeadlineAt > whereExt.branchResponseDeadlineAt.lte)
+    ) {
+      return false;
+    }
+    if (where.OR && where.OR.length > 0) {
+      const now = new Date();
+      const matchesOr = where.OR.some((branch) => {
+        if ('status' in branch && branch.status && typeof branch.status === 'object') {
+          const statusBranch = branch.status as { in?: OrderStatus[] };
+          if (statusBranch.in && statusBranch.in.includes(row.status)) {
+            return true;
+          }
+        }
+        if (branch.status === OrderStatus.PENDING) {
+          if (
+            branch.branchAcceptanceStatus === BranchAcceptanceStatus.ACCEPTED &&
+            row.status === OrderStatus.PENDING &&
+            branchAcceptanceStatus === BranchAcceptanceStatus.ACCEPTED
+          ) {
+            return true;
+          }
+          const deadlineBranch = branch as {
+            branchResponseDeadlineAt?: { gt: Date };
+          };
+          if (
+            row.status === OrderStatus.PENDING &&
+            branchAcceptanceStatus === BranchAcceptanceStatus.AWAITING_RESPONSE &&
+            branch.branchAcceptanceStatus === BranchAcceptanceStatus.AWAITING_RESPONSE &&
+            deadlineBranch.branchResponseDeadlineAt?.gt &&
+            row.branchResponseDeadlineAt &&
+            row.branchResponseDeadlineAt > now
+          ) {
+            return true;
+          }
+        }
+        return false;
+      });
+      if (!matchesOr) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   tx.order = {
+    findMany: async ({
+      where,
+      select,
+      take,
+      orderBy,
+    }: {
+      where: Parameters<typeof orderMatchesWhere>[2];
+      select?: { id?: boolean; cupRewardGrantId?: boolean };
+      take?: number;
+      orderBy?: { id: 'asc' | 'desc' };
+    }) => {
+      const entries = Object.entries(orderState).sort(([a], [b]) =>
+        orderBy?.id === 'desc' ? b.localeCompare(a) : a.localeCompare(b),
+      );
+      const rows: Array<{ id: string; cupRewardGrantId?: string | null }> = [];
+      for (const [id, row] of entries) {
+        if (!orderMatchesWhere(id, row, where)) {
+          continue;
+        }
+        if (select?.id || select?.cupRewardGrantId) {
+          rows.push({
+            id,
+            ...(select.cupRewardGrantId
+              ? { cupRewardGrantId: row.cupRewardGrantId ?? null }
+              : {}),
+          });
+        } else {
+          rows.push({ id });
+        }
+        if (take != null && rows.length >= take) {
+          break;
+        }
+      }
+      return rows;
+    },
+    findUnique: async ({
+      where,
+      include,
+    }: {
+      where: { id: string };
+      include?: { items?: boolean; statusEvents?: unknown; cancellationRequest?: boolean };
+    }) => {
+      const row = orderState[where.id];
+      if (!row) return null;
+      const customerUserId =
+        row.customerUserId ?? '11111111-1111-4111-8111-111111111111';
+      return {
+        id: where.id,
+        orderNumber: row.orderNumber ?? 'DC-MOCK-001',
+        customerUserId,
+        branchId: row.branchId,
+        status: row.status,
+        paymentStatus: row.paymentStatus ?? PaymentStatus.PAID,
+        branchAcceptanceStatus:
+          row.branchAcceptanceStatus ?? BranchAcceptanceStatus.ACCEPTED,
+        branchResponseDeadlineAt: row.branchResponseDeadlineAt ?? null,
+        cupProcessedAt: row.cupProcessedAt,
+        cupRewardUsed: row.cupRewardUsed ?? false,
+        cupRewardRestoredAt: row.cupRewardRestoredAt ?? null,
+        cupRewardGrantId: row.cupRewardGrantId ?? null,
+        cupRewardValueMinor: row.cupRewardValueMinor ?? 0,
+        cupRewardConfigSnapshotJson: row.cupRewardConfigSnapshotJson ?? null,
+        stockRestoredAt: row.stockRestoredAt ?? null,
+        loyaltyPointsRedeemed: 0,
+        loyaltyRedemptionRestoredAt: null,
+        items: include?.items ? [] : undefined,
+        statusEvents: include?.statusEvents ? [] : undefined,
+        cancellationRequest: include?.cancellationRequest ? null : undefined,
+      };
+    },
+    findFirst: async ({
+      where,
+      select,
+    }: {
+      where: Parameters<typeof orderMatchesWhere>[2];
+      select?: { id?: boolean };
+    }) => {
+      for (const [id, row] of Object.entries(orderState)) {
+        if (!orderMatchesWhere(id, row, where)) {
+          continue;
+        }
+        if (select?.id) {
+          return { id };
+        }
+        return { id, ...row };
+      }
+      return null;
+    },
     updateMany: async ({
       where,
       data,
@@ -350,10 +589,14 @@ export function buildStandaloneCupPrisma(
         cupProcessedAt?: null;
         cupRewardUsed?: boolean;
         cupRewardRestoredAt?: null;
+        branchAcceptanceStatus?: BranchAcceptanceStatus;
+        branchResponseDeadlineAt?: { lte: Date };
       };
       data: {
         cupProcessedAt?: Date;
         cupRewardRestoredAt?: Date;
+        status?: OrderStatus;
+        branchAcceptanceStatus?: BranchAcceptanceStatus;
       };
     }) => {
       const id = where.id;
@@ -366,9 +609,28 @@ export function buildStandaloneCupPrisma(
         return { count: 0 };
       }
       if (where.cupRewardUsed === true && !row.cupRewardUsed) return { count: 0 };
+      const branchAcceptanceStatus =
+        row.branchAcceptanceStatus ?? BranchAcceptanceStatus.ACCEPTED;
+      if (
+        where.branchAcceptanceStatus !== undefined &&
+        where.branchAcceptanceStatus !== branchAcceptanceStatus
+      ) {
+        return { count: 0 };
+      }
+      if (
+        where.branchResponseDeadlineAt?.lte &&
+        (!row.branchResponseDeadlineAt ||
+          row.branchResponseDeadlineAt > where.branchResponseDeadlineAt.lte)
+      ) {
+        return { count: 0 };
+      }
       if (data.cupProcessedAt !== undefined) row.cupProcessedAt = data.cupProcessedAt;
       if (data.cupRewardRestoredAt !== undefined) {
         row.cupRewardRestoredAt = data.cupRewardRestoredAt;
+      }
+      if (data.status !== undefined) row.status = data.status;
+      if (data.branchAcceptanceStatus !== undefined) {
+        row.branchAcceptanceStatus = data.branchAcceptanceStatus;
       }
       return { count: 1 };
     },

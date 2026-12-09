@@ -330,6 +330,7 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Crea
       customerUserId: result.customerUserId!,
       event: ORDER_SOCKET_EVENTS.placed,
       occurredAt: now,
+      orderNumber: result.order.orderNumber,
     });
   }
 

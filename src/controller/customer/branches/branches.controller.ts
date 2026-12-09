@@ -23,6 +23,10 @@ function requireTenant(req: Request, res: Response): boolean {
   return true;
 }
 
+function optionalCustomerUserId(req: Request): string | undefined {
+  return req.customerAuth?.userId;
+}
+
 export async function getBranches(req: Request, res: Response): Promise<void> {
   if (!requireTenant(req, res)) {
     return;
@@ -60,6 +64,7 @@ export async function getBranchBestSellingProducts(req: Request, res: Response):
     const result = await getCustomerBranchBestSellingProducts({
       organizationPrisma: req.tenant!.organizationPrisma,
       branchIdParam: branchId,
+      customerUserId: optionalCustomerUserId(req),
       limit: query.limit,
     });
     res.status(200).json({
@@ -82,6 +87,7 @@ export async function getBranchLatestProducts(req: Request, res: Response): Prom
     const result = await getCustomerBranchLatestProducts({
       organizationPrisma: req.tenant!.organizationPrisma,
       branchIdParam: branchId,
+      customerUserId: optionalCustomerUserId(req),
     });
     res.status(200).json({
       success: true,
@@ -125,6 +131,7 @@ export async function getBranchMenu(req: Request, res: Response): Promise<void> 
     const menu = await getCustomerBranchMenu({
       organizationPrisma: req.tenant!.organizationPrisma,
       branchIdParam: branchId,
+      customerUserId: optionalCustomerUserId(req),
       page: query.page,
       limit: query.limit,
       search: query.search,

@@ -12,6 +12,8 @@ import {
   lockCustomerCupRewardAccount,
 } from './cupRewardAccount.service';
 import { loadCupRewardConfig } from './cupRewardConfig';
+import { finalizeExpiredCupRewardRedemptionOrders } from './finalizeExpiredCupRewardRedemptionOrders.service';
+import { isCustomerCupRewardEarningPaused } from './cupRewardEarningPause.service';
 import { reconcileCupProgressRewards } from './reconcileCupProgressRewards';
 
 export type ProcessOrderCupStampEarnResult = {
@@ -81,8 +83,19 @@ export async function processOrderCupStampEarn(
     return { stampEarned: false, cupProcessed: true };
   }
 
+  await finalizeExpiredCupRewardRedemptionOrders(
+    tx,
+    order.customerUserId,
+    processedAt,
+  );
+
   await ensureCustomerCupRewardAccount(tx, order.customerUserId);
   let account = await lockCustomerCupRewardAccount(tx, order.customerUserId);
+
+  if (await isCustomerCupRewardEarningPaused(tx, order.customerUserId)) {
+    return { stampEarned: false, cupProcessed: true };
+  }
+
   const progressAfter = account.currentProgress + 1;
 
   await tx.customerCupRewardAccount.update({

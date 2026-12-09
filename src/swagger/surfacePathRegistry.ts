@@ -1,10 +1,10 @@
 /** Which OpenAPI paths appear in each Swagger surface (documentation only). */
 
-export type SwaggerSurfaceId = 'customer' | 'erp' | 'superAdmin';
+export type SwaggerSurfaceId = 'customer' | 'erp';
 
 /** Every path in the master spec must be listed on at least one surface. */
 export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]> = {
-  '/api/health': ['customer', 'erp', 'superAdmin'],
+  '/api/health': ['customer', 'erp'],
 
   '/api/auth/customer/otp/request': ['customer'],
   '/api/auth/customer/otp/verify': ['customer'],
@@ -44,6 +44,8 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/customer/services/packages/{id}': ['customer'],
   '/api/customer/services/enquiries': ['customer'],
   '/api/customer/services/enquiries/{id}': ['customer'],
+  '/api/customer/favourites': ['customer'],
+  '/api/customer/favourites/{productId}': ['customer'],
 
   '/api/auth/staff/login': ['erp'],
   '/api/auth/staff/me': ['erp'],

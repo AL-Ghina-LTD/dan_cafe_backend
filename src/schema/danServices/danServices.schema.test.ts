@@ -6,6 +6,7 @@ import {
   adminDanServicesCornerUpsertBodySchema,
   adminDanServicesCropUpsertBodySchema,
   adminDanServicesPackageUpsertBodySchema,
+  adminDanServicesRoasteryUpdateBodySchema,
 } from './danServices.schema';
 
 const cropBase = {
@@ -172,5 +173,45 @@ describe('admin Dan Services catalogue PUT bodies', () => {
     assert.ifError(error);
     assert.equal(value.price, '150.00');
     assert.equal(value.id, undefined);
+  });
+});
+
+describe('adminDanServicesRoasteryUpdateBodySchema', () => {
+  const practicalOnly = {
+    googleListingNameEn: 'Dan Beverages',
+    googleListingNameAr: 'دان',
+    addressEn: 'EN address',
+    addressAr: 'AR address',
+    phoneE164: '+966512345678',
+    phoneDisplay: '+966 51 234 5678',
+    latitude: 24.8,
+    longitude: 46.8,
+    mapsUrl: 'https://maps.example',
+    timezone: 'Asia/Riyadh',
+    isActive: true,
+    hours: [
+      { day: 'SUNDAY', closed: false, open: '09:00', close: '17:00', sortOrder: 0 },
+    ],
+  };
+
+  it('accepts practical-only partial body without marketing or display lines', () => {
+    const { error } = adminDanServicesRoasteryUpdateBodySchema.validate(practicalOnly);
+    assert.ifError(error);
+  });
+
+  it('still accepts legacy full ERP body with marketing and hoursDisplayLines', () => {
+    const { error } = adminDanServicesRoasteryUpdateBodySchema.validate({
+      ...practicalOnly,
+      titleEn: 'Dan roastery',
+      titleAr: 'محمصة',
+      headlineEn: 'Headline',
+      headlineAr: 'عنوان',
+      sublineEn: 'Sub',
+      sublineAr: 'فرعي',
+      noticeEn: 'Notice',
+      noticeAr: 'إشعار',
+      hoursDisplayLines: [{ textEn: 'Sun 9–5', textAr: 'أحد ٩–٥', sortOrder: 0 }],
+    });
+    assert.ifError(error);
   });
 });

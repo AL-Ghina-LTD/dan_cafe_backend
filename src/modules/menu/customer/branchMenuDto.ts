@@ -22,6 +22,8 @@ export type CustomerMenuProduct = {
   isAvailable: boolean;
   /** Legacy alias of isAvailable for generated clients (no quantity inventory). */
   isInStock: boolean;
+  /** True when the authenticated customer saved this product; false for guests. */
+  isFavourite: boolean;
 };
 
 export type CustomerMenuCategory = {
@@ -73,7 +75,10 @@ export type MenuProductRow = {
   isAvailable: boolean;
 };
 
-export function toCustomerMenuProduct(row: MenuProductRow): CustomerMenuProduct {
+export function toCustomerMenuProduct(
+  row: MenuProductRow,
+  options?: { isFavourite?: boolean },
+): CustomerMenuProduct {
   return {
     id: row.id,
     code: row.code,
@@ -87,7 +92,18 @@ export function toCustomerMenuProduct(row: MenuProductRow): CustomerMenuProduct 
     categoryCode: row.category.code,
     isAvailable: row.isAvailable,
     isInStock: row.isAvailable,
+    isFavourite: options?.isFavourite ?? false,
   };
+}
+
+export function applyFavouriteFlagsToMenuProducts(
+  products: CustomerMenuProduct[],
+  favouriteProductIds: Set<string>,
+): CustomerMenuProduct[] {
+  return products.map((product) => ({
+    ...product,
+    isFavourite: favouriteProductIds.has(product.id),
+  }));
 }
 
 export function buildCustomerBranchMenu(

@@ -20,6 +20,7 @@ import {
   customerCupRewardsRoutes,
   customerOrdersRoutes,
   customerServicesRoutes,
+  customerFavouritesRoutes,
   staffServicesRoutes,
   healthRoutes,
 } from './routes';
@@ -56,6 +57,7 @@ app.use('/api/me/notification-preferences', customerNotificationPreferencesRoute
 app.use('/api/loyalty', customerLoyaltyRoutes);
 app.use('/api/cup-rewards', customerCupRewardsRoutes);
 app.use('/api/customer/services', customerServicesRoutes);
+app.use('/api/customer/favourites', customerFavouritesRoutes);
 app.use('/api/staff/services', staffServicesRoutes);
 app.use('/api/admin/branches', adminBranchesRoutes);
 app.use('/api/admin/orders', adminOrdersRoutes);

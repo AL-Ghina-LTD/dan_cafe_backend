@@ -29,7 +29,7 @@ function startTestApp(): Promise<{ baseUrl: string; close: () => Promise<void> }
 }
 
 describe('Swagger UI multi-definition', () => {
-  it('swagger-ui-init.js includes all three definition URLs and explorer mode', async () => {
+  it('swagger-ui-init.js includes Customer and ERP definition URLs and explorer mode', async () => {
     const { baseUrl, close } = await startTestApp();
     try {
       const res = await fetch(`${baseUrl}/api-docs/swagger-ui-init.js`);
@@ -37,10 +37,10 @@ describe('Swagger UI multi-definition', () => {
       const body = await res.text();
       assert.match(body, /\/api-docs\/customer\.json/);
       assert.match(body, /\/api-docs\/erp\.json/);
-      assert.match(body, /\/api-docs\/super-admin\.json/);
       assert.match(body, /Customer/);
       assert.match(body, /ERP/);
-      assert.match(body, /Super Admin/);
+      assert.doesNotMatch(body, /\/api-docs\/super-admin\.json/);
+      assert.doesNotMatch(body, /Super Admin/);
       assert.doesNotMatch(body, /\.topbar \.download-url-wrapper \{ display: none \}/);
     } finally {
       await close();

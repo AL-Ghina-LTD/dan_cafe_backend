@@ -40,7 +40,7 @@
     - [15.7 Organization Prisma client manager](#157-organization-prisma-client-manager)
     - [15.8 Security rules](#158-security-rules)
     - [15.9 Data placement](#159-data-placement)
-    - [15.10 Client surfaces (mobile, web, Super Admin)](#1510-client-surfaces-mobile-web-super-admin)
+    - [15.10 Client surfaces (mobile, ERP)](#1510-client-surfaces-mobile-erp)
     - [15.11 Future authentication APIs](#1511-future-authentication-apis)
     - [15.12 Superseded recommendations](#1512-superseded-recommendations)
 29. [ORDERS V1 — design + Phase A implementation](#29-orders-v1--finalized-design--implementation-plan)
@@ -56,7 +56,7 @@ Dan Cafe is a cafe/restaurant platform. **V1** focuses on Dan Cafe as the first 
 | **Customer Flutter app** | Mobile app for customers: browse menu, select branch, schedule pickup, loyalty (planned), account | In active development (`dan_cafe_new_app` in monorepo workspace) |
 | **Branch responsive web** | Branch staff: orders, availability, operational tasks | Planned; not in backend yet |
 | **Admin panel** | Organization-level administration (Dan Cafe admin; later per-org admins) | Planned; not in backend yet |
-| **Node.js backend** | Single API platform: customer, branch, admin, and future platform super-admin | **This repository** � foundation in place |
+| **Node.js backend** | Single API: customer app and ERP (ADMIN / MANAGER / EMPLOYEE) | **This repository** � foundation in place |
 
 The backend is the source of truth for business data, authentication (as modules grow), and the **OpenAPI contract** at `swagger.json` used by Flutter codegen.
 
@@ -462,8 +462,8 @@ See section 18.5 and 18.14. **Status:** IMPLEMENTED.
 ### 8.4 OpenAPI / Swagger UI
 
 - **Master inventory:** `src/swagger/source/openapi.master.json` (OpenAPI **v1.15.0** — all implemented paths).
-- **Three surfaces** (see **§27**): Customer, ERP, Super Admin — selectable at **`http://localhost:3001/api-docs`** via **Select a definition**.
-- **Spec URLs:** `/api-docs/customer.json`, `/api-docs/erp.json`, `/api-docs/super-admin.json` (legacy `/api-docs.json` = Customer).
+- **Two Swagger surfaces** (see **§27**): Customer and ERP — selectable at **`http://localhost:3001/api-docs`** via **Select a definition**.
+- **Spec URLs:** `/api-docs/customer.json`, `/api-docs/erp.json` (legacy `/api-docs.json` = Customer).
 - **Flutter codegen:** repo-root **`swagger.json`** — generated **Customer** contract (`npm run openapi:sync`).
 - Any route change **must** update the master spec + `surfacePathRegistry.ts`, then run **`npm run openapi:sync`**.
 
@@ -591,7 +591,7 @@ The following sections are **placeholders**. Expand each into full subsections (
 | 2026-10-13 | 1.26.0 | §29 ORDERS V1 finalized: VAT-inclusive totals only, dev auto-PAID, branch acceptance, cancellation requests, stock analysis, phases; §12 catalog pricing aligned with Prisma |
 | 2026-10-12 | 1.25.0 | §29 ORDERS V1 initial approved design (not implemented) |
 | 2026-10-06 | 1.24.0 | BRANCH-3: optional `latitude`/`longitude` on GET /api/branches; Haversine `distanceKm`; nearest-first; **no coordinate persistence** |
-| 2026-10-06 | 1.23.0 | Multi-surface Swagger UI (Customer / ERP / Super Admin); master `openapi.master.json`; `swagger.json` = generated Customer spec; **no API/DB changes** |
+| 2026-10-06 | 1.23.0 | Multi-surface Swagger UI (Customer / ERP); master `openapi.master.json`; `swagger.json` = generated Customer spec; **no API/DB changes** |
 | 2026-10-06 | 1.22.0 | Admin staff management: `/api/admin/staff*` (ADMIN-only); MANAGER/EMPLOYEE create + branch assignments; Swagger v1.11.0; **no DB migration** |
 | 2026-10-06 | 1.21.1 | Final cleanup: removed duplicate controller parsing where Joi runs; staff login Joi; `sendControllerError` adoption; **no API/DB behavior change** |
 | 2026-10-06 | 1.21.0 | Architecture refactor: `controller/`, `modules/`, `schema/`, `middleware/`, `routes/{admin,customer}`; Joi HTTP validation; docs + Cursor rule updated; **no API URL or DB migration changes** |
@@ -1598,24 +1598,22 @@ flowchart TD
 
 ---
 
-### 15.10 Client surfaces (mobile, web, Super Admin)
+### 15.10 Client surfaces (mobile, ERP)
 
-**Mobile (customer) � recommended model:**
+**Mobile (customer):**
 
-- Each organization ships a **separately branded app** (own App Store / Play Store listing).
-- App binary is configured with **that organization�s API base URL** (e.g. `https://api.dancafe.com`).
-- The **customer does not select** organization in the app; tenant is implied by **which app** they installed and **which API host** the app calls.
-- Server resolves tenant from **hostname** on every request.
+- Dan Cafe customer Flutter app; tenant via production API hostname or `X-Organization-Slug` in development.
+- OpenAPI contract: **`/api-docs/customer.json`** (root `swagger.json`).
 
-**Branch Web / Organization Admin:**
+**ERP (organization staff web):**
 
-- Use **organization-specific domains or subdomains** (e.g. `branch.dancafe.com`, `admin.dancafe.com`) mapped in `organization_domains` with appropriate `purpose`.
-- Same resolver pipeline as API where those hosts hit org-scoped routes.
+- React portal for **ADMIN**, **MANAGER**, and **EMPLOYEE**; RBAC from org DB roles.
+- OpenAPI contract: **`/api-docs/erp.json`**.
+- Production tenant resolution from API hostname; local dev uses `VITE_ORGANIZATION_SLUG`.
 
-**Platform Super Admin:**
+**Platform control plane:**
 
-- Separate API host (e.g. `platform-api.example.com`) or dedicated route namespace.
-- **Does not** use organization domain resolution for platform management routes.
+- `dan_cafe_platform` DB (`organizations`, `organization_domains`) supports tenant resolution only. There is **no** Platform Super Admin UI or API surface in scope for standalone Dan Cafe.
 
 ---
 
@@ -1724,7 +1722,6 @@ After successful middleware, `req.tenant` contains:
 No tenant resolution (for legacy / future platform routes):
 
 - `/api/user` � legacy User APIs (`src/config/db.ts`)
-- `/api/platform` � reserved for Platform Super Admin (not implemented)
 
 ### 16.7 Prisma registry lifecycle
 
@@ -3338,7 +3335,7 @@ Customer JWT routes that only use `orgAccessJwtMiddleware` without a session rel
 
 ### 27.1 Why separated
 
-As API count grows, Customer mobile, organization ERP, and platform Super Admin must **not** share one mixed Swagger document. Each audience gets a focused contract; **authorization remains backend RBAC** — Swagger grouping does not grant access.
+As API count grows, Customer mobile and organization ERP must **not** share one mixed Swagger document. Each audience gets a focused contract; **authorization remains backend RBAC** — Swagger grouping does not grant access.
 
 ### 27.2 Surfaces
 
@@ -3346,7 +3343,6 @@ As API count grows, Customer mobile, organization ERP, and platform Super Admin 
 |---------|----------------|------|-------|
 | **Customer** | Flutter customer app | `/api-docs/customer.json` | OTP auth, branches, menu; future cart/orders/loyalty |
 | **ERP** | Organization **ADMIN**, **MANAGER**, **EMPLOYEE** | `/api-docs/erp.json` | Staff login, admin branches/menu/staff; future operational modules |
-| **Super Admin** | **Platform** SaaS owner | `/api-docs/super-admin.json` | **Not** organization ADMIN; only platform routes that exist (today: health until platform APIs ship) |
 
 ### 27.3 Shared documentation policy
 
@@ -3356,11 +3352,11 @@ Endpoints used by multiple clients (e.g. **`POST /api/auth/token/refresh`**, **`
 
 1. Edit **`src/swagger/source/openapi.master.json`** when adding/changing routes.
 2. Assign each path in **`src/swagger/surfacePathRegistry.ts`**.
-3. Run **`npm run openapi:sync`** → updates `swagger/customer.openapi.json`, `swagger/erp.openapi.json`, `swagger/super-admin.openapi.json`, and root **`swagger.json`** (Customer).
+3. Run **`npm run openapi:sync`** → updates `swagger/customer.openapi.json`, `swagger/erp.openapi.json`, and root **`swagger.json`** (Customer).
 
 ### 27.5 Swagger UI
 
-`src/swagger/swaggerUi.ts` mounts **`/api-docs`** with `swaggerOptions.urls` — dropdown labels **Customer**, **ERP**, **Super Admin** (same pattern as multi-spec Swagger UI / Gizra-style reference).
+`src/swagger/swaggerUi.ts` mounts **`/api-docs`** with `swaggerOptions.urls` — dropdown labels **Customer** and **ERP** (multi-spec Swagger UI pattern).
 
 Tests: `src/swagger/openApiSurfaces.test.ts`.
 
@@ -4827,6 +4823,11 @@ Clients **cannot** subscribe to arbitrary rooms. Unauthorized `join` / `join_roo
 | `organizationId` | Resolved tenant id (from `req.tenant`, never client input) |
 | `branchId` | From locked order row |
 | `occurredAt` | ISO-8601 timestamp |
+| `orderNumber` | **Optional.** On **`order.placed`** and **`order.cancelled`** (committed DB row). |
+| `cancelledByActor` | **Optional.** On **`order.cancelled` only:** `CUSTOMER` or `STAFF`. |
+| `cancellationSource` | **Optional.** On **`order.cancelled` only:** `DIRECT_CUSTOMER_CANCEL` or `APPROVED_CUSTOMER_REQUEST`. |
+
+Older clients ignore unknown fields. Pending requests use `order.cancellation_requested` (no final cancel payload). Staff branch decline uses `order.branch_declined`. Staff-only cancellations without `cancellationSource` should not drive customer-cancel ERP alerts; clients that lack socket metadata must infer from order detail (`cancellationRequest.status === APPROVED` and/or CUSTOMER-actor `CANCELLED` status events), not from `status: CANCELLED` alone.
 
 **Events emitted:**
 
@@ -4926,7 +4927,29 @@ Master **1.29.0** (`node scripts/applyDanServicesOpenApi.mjs` refreshes Dan Serv
 
 Manual E2E checklist: `docs/DAN_SERVICES_TESTING_GUIDE.md`.
 
-### 42.8 Enquiry detail audit (2026-12-03)
+### 42.8 Roastery hours simplification — backend Phase 1 (2026-12-06)
+
+| Area | Behaviour |
+|------|-----------|
+| **Source of truth** | `dan_service_roastery_hours` (`DanServiceRoasteryHour`) |
+| **Customer `hoursDisplayEn/Ar`** | Generated in `formatRoasteryHoursDisplay` (grouped weekdays, EN/AR wall-clock; `timezone` on payload, default Asia/Riyadh) |
+| **Customer DTO** | `toCustomerRoasteryDto` — OpenAPI-aligned (`hoursDisplayEn/Ar`; no legacy `hoursDisplay` keys) |
+| **Admin GET** | `toAdminRoasteryDto` — computed display + `isActive` + DB `hoursDisplayLines` for legacy ERP |
+| **Admin PUT** | `buildRoasteryScalarUpdate` — partial scalars; omitted marketing/source/notice fields unchanged; `hours` / `hoursDisplayLines` only when present in body |
+| **OpenAPI** | Fragments updated; `applyDanServicesOpenApi.mjs` + `openapi:sync` |
+
+Tests: `roasteryHoursDisplay.test.ts`, `catalogueDto.test.ts`, `roasteryUpdate.test.ts`, `danServices.schema.test.ts` (roastery partial body).
+
+### 42.10 Simplification final audit — Phase 4 (2026-12-06)
+
+| Area | Result |
+|------|--------|
+| Customer OpenAPI **1.30.0** | `googleListingNameEn` + `googleListingNameAr` required on `DanServicesRoasteryData`; `googleListingName` retained for older clients |
+| Flutter client | `generate_sources.sh`; standard `getDanServicesRoastery` (no raw Dio parse) |
+| ERP client | `swagger.json` v1.30.0 + `npm run generate-api` |
+| Manual checklist | `docs/DAN_SERVICES_SIMPLIFICATION_MANUAL_REGRESSION.md` |
+
+### 42.9 Enquiry detail audit (2026-12-03)
 
 | Area | Automated | Notes |
 |------|-----------|--------|
@@ -4937,4 +4960,17 @@ Manual E2E checklist: `docs/DAN_SERVICES_TESTING_GUIDE.md`.
 
 ---
 
-*End of master technical documentation (v1.43.2 — Dan Services enquiry detail + contract sync).*
+### 42.11 Customer product favourites (2026-12-09)
+
+| Area | Detail |
+|------|--------|
+| **Schema** | `customer_product_favourites` (`CustomerProductFavourite`) — per customer + product, unique `(customer_user_id, product_id)`, cascade on user/product delete |
+| **Migration** | `prisma/organization/migrations/20261209120000_customer_product_favourites/migration.sql` |
+| **APIs** | `GET/POST /api/customer/favourites`, `DELETE /api/customer/favourites/{productId}`; list requires `branchId` query for branch availability/pricing |
+| **Menu** | `CustomerMenuProduct.isFavourite`; optional auth on `GET .../menu`, `.../products/latest`, `.../products/best-selling` via `optionalOrgAccessJwtMiddleware` + `optionalCustomerMiddleware` |
+| **OpenAPI** | Customer contract **1.31.0**; fragment `scripts/openapi-fragments/customerFavourites.*` + `scripts/applyCustomerFavouritesOpenApi.mjs` |
+| **Tests** | `customerFavourites.service.test.ts`; menu regression in existing branch menu tests |
+
+---
+
+*End of master technical documentation (v1.43.3 — customer product favourites).*

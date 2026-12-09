@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
 import { BranchStatus, OrderStatus, OrganizationUserStatus } from '@prisma/client-organization';
 
@@ -25,7 +25,15 @@ import {
   attachLoyaltyMockToTx,
   type LoyaltyMockState,
 } from '../loyalty/loyaltyTestMock';
+import { ORDER_SOCKET_EVENTS } from '../../sockets/orderSocketEvents';
+import {
+  resetOrderSocketIoGetterForTest,
+  setOrderSocketIoGetterForTest,
+  type OrderRealtimePayload,
+} from '../../sockets/dispatchOrderSocketEvent';
+import { branchRoomName, customerRoomName } from '../../sockets/socketRooms';
 
+const ORG_ID = 'org-uuid-0000-4000-8000-000000000001';
 const CUSTOMER_A = '11111111-1111-4111-8111-111111111111';
 const CUSTOMER_B = '22222222-2222-4222-8222-222222222222';
 const BRANCH_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -400,6 +408,108 @@ function buildMockPrisma(
 
   return { prisma, state };
 }
+
+type SocketEmitted = { room: string; event: string; payload: OrderRealtimePayload };
+
+function createRecordingIo() {
+  const emissions: SocketEmitted[] = [];
+  const io = {
+    to(room: string) {
+      return {
+        emit(event: string, payload: OrderRealtimePayload) {
+          emissions.push({ room, event, payload });
+        },
+      };
+    },
+  };
+  return { io, emissions };
+}
+
+describe('createCustomerOrder socket dispatch', () => {
+  afterEach(() => {
+    resetOrderSocketIoGetterForTest();
+  });
+
+  it('emits exactly one order.placed with orderNumber after successful create', async () => {
+    const { io, emissions } = createRecordingIo();
+    setOrderSocketIoGetterForTest(() => io as never);
+    const now = new Date('2026-10-14T10:00:00.000Z');
+    const { prisma } = buildMockPrisma({ orders: [], idempotency: [], sequence: 0, stockQty: 20 });
+
+    const result = await createCustomerOrder({
+      organizationPrisma: prisma,
+      organizationId: ORG_ID,
+      customerUserId: CUSTOMER_A,
+      idempotencyKey: 'socket-key-1',
+      branchId: BRANCH_ID,
+      pickupAt: futurePickupIso(now),
+      items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      now,
+      paymentSettlement: new DevelopmentAutoPaidSettlement(),
+    });
+
+    assert.equal(result.created, true);
+    assert.equal(emissions.length, 2);
+    assert.ok(emissions.every((e) => e.event === ORDER_SOCKET_EVENTS.placed));
+    const branchEmit = emissions.find((e) => e.room === branchRoomName(ORG_ID, BRANCH_ID));
+    assert.ok(branchEmit);
+    assert.equal(branchEmit.payload.orderNumber, result.order.orderNumber);
+    assert.equal(
+      branchEmit.payload.eventId,
+      `order:${result.order.id}:${ORDER_SOCKET_EVENTS.placed}`,
+    );
+    assert.ok(
+      emissions.some((e) => e.room === customerRoomName(ORG_ID, CUSTOMER_A)),
+    );
+  });
+
+  it('does not emit on idempotent replay', async () => {
+    const { io, emissions } = createRecordingIo();
+    setOrderSocketIoGetterForTest(() => io as never);
+    const now = new Date('2026-10-14T10:00:00.000Z');
+    const state: MockState = { orders: [], idempotency: [], sequence: 0, stockQty: 20 };
+    const { prisma } = buildMockPrisma(state);
+    const body = {
+      organizationPrisma: prisma,
+      organizationId: ORG_ID,
+      customerUserId: CUSTOMER_A,
+      idempotencyKey: 'socket-replay',
+      branchId: BRANCH_ID,
+      pickupAt: futurePickupIso(now),
+      items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      now,
+      paymentSettlement: new DevelopmentAutoPaidSettlement(),
+    };
+
+    await createCustomerOrder(body);
+    await createCustomerOrder(body);
+    assert.equal(emissions.length, 2);
+  });
+
+  it('does not emit when create fails inside transaction', async () => {
+    const { io, emissions } = createRecordingIo();
+    setOrderSocketIoGetterForTest(() => io as never);
+    const now = new Date('2026-10-14T10:00:00.000Z');
+    const { prisma } = buildMockPrisma(
+      { orders: [], idempotency: [], sequence: 0 },
+      { productAvailable: false },
+    );
+
+    await assert.rejects(() =>
+      createCustomerOrder({
+        organizationPrisma: prisma,
+        organizationId: ORG_ID,
+        customerUserId: CUSTOMER_A,
+        idempotencyKey: 'socket-fail',
+        branchId: BRANCH_ID,
+        pickupAt: futurePickupIso(now),
+        items: [{ productId: PRODUCT_ID, quantity: 1 }],
+        now,
+      }),
+    );
+    assert.equal(emissions.length, 0);
+  });
+});
 
 describe('createCustomerOrder', () => {
   it('creates PAID order with snapshots and audit event', async () => {

@@ -21,6 +21,10 @@ import { enqueueOrderCustomerNotification } from '../../notifications/enqueueOrd
 import { ORDER_NOTIFICATION_EVENTS } from '../../notifications/orderNotificationEvents';
 import { emitOrderSocketAfterCommit } from '../orderSocketAfterCommit';
 import { ORDER_SOCKET_EVENTS } from '../../../sockets/orderSocketEvents';
+import {
+  CANCELLATION_SOURCE,
+  CANCELLED_BY_ACTOR,
+} from '../../../sockets/orderCancellationSocketMeta';
 
 export function assertStaffCanReviewCancellation(
   staff: StaffAuthorizationContext,
@@ -135,6 +139,9 @@ export async function approveAdminOrderCancellationRequest(input: {
       organizationId: input.organizationId,
       ...result.socket,
       occurredAt: now,
+      orderNumber: result.order.orderNumber,
+      cancelledByActor: CANCELLED_BY_ACTOR.staff,
+      cancellationSource: CANCELLATION_SOURCE.approvedCustomerRequest,
     });
   }
 

@@ -37,11 +37,10 @@ export const SWAGGER_UI_SETUP_OPTIONS: SwaggerUiMultiSpecSetupOptions = {
   },
 };
 
-/** Interactive OpenAPI UI with Customer / ERP / Super Admin definitions. */
+/** Interactive OpenAPI UI with Customer and ERP definitions. */
 export function mountSwaggerUi(app: Express): void {
   app.get('/api-docs/customer.json', sendSurfaceSpec('customer'));
   app.get('/api-docs/erp.json', sendSurfaceSpec('erp'));
-  app.get('/api-docs/super-admin.json', sendSurfaceSpec('superAdmin'));
 
   /** Legacy alias — Customer contract (Flutter). */
   app.get('/api-docs.json', sendSurfaceSpec('customer'));

@@ -3,22 +3,20 @@ import { Prisma } from '@prisma/client-organization';
 
 import { DanServicesError } from '../errors';
 import {
+  toAdminRoasteryDto,
   toCropsPageDto,
   toCustomerCornerChoiceDto,
   toCustomerCornerDto,
   toCustomerCropDto,
   toCustomerPackageDto,
-  toCustomerRoasteryDto,
 } from '../catalogue/catalogueDto';
+import { buildRoasteryScalarUpdate } from './roasteryUpdate';
 import { getActiveRoastery, getCropsPage } from '../catalogue/catalogueRepository';
 import { buildListPagination, normalizeListLimit, normalizeListPage } from '../../orders/listPagination';
 
 export async function adminGetRoastery(organizationPrisma: OrganizationPrismaClient) {
   const { roastery, hours, hoursDisplay } = await getActiveRoastery(organizationPrisma);
-  return {
-    ...toCustomerRoasteryDto(roastery, hours, hoursDisplay),
-    isActive: roastery.isActive,
-  };
+  return toAdminRoasteryDto(roastery, hours, hoursDisplay);
 }
 
 type RoasteryHourInput = {
@@ -40,22 +38,25 @@ export async function adminUpdateRoastery(
   body: Record<string, unknown>,
 ) {
   const id = 'roastery';
-  const {
-    hours: hoursInput,
-    hoursDisplayLines: displayInput,
-    ...scalarBody
-  } = body as Record<string, unknown> & {
+  const { hours: hoursInput, hoursDisplayLines: displayInput, ...rest } = body as Record<
+    string,
+    unknown
+  > & {
     hours?: RoasteryHourInput[];
     hoursDisplayLines?: RoasteryDisplayLineInput[];
   };
 
-  await organizationPrisma.$transaction(async (tx) => {
-    await tx.danServiceRoastery.update({
-      where: { id },
-      data: scalarBody as Prisma.DanServiceRoasteryUpdateInput,
-    });
+  const scalarUpdate = buildRoasteryScalarUpdate(rest);
 
-    if (Array.isArray(hoursInput)) {
+  await organizationPrisma.$transaction(async (tx) => {
+    if (Object.keys(scalarUpdate).length > 0) {
+      await tx.danServiceRoastery.update({
+        where: { id },
+        data: scalarUpdate,
+      });
+    }
+
+    if (Object.prototype.hasOwnProperty.call(body, 'hours') && Array.isArray(hoursInput)) {
       for (const row of hoursInput) {
         await tx.danServiceRoasteryHour.upsert({
           where: { roasteryId_day: { roasteryId: id, day: row.day as never } },
@@ -77,7 +78,10 @@ export async function adminUpdateRoastery(
       }
     }
 
-    if (Array.isArray(displayInput)) {
+    if (
+      Object.prototype.hasOwnProperty.call(body, 'hoursDisplayLines') &&
+      Array.isArray(displayInput)
+    ) {
       await tx.danServiceRoasteryHoursDisplayLine.deleteMany({ where: { roasteryId: id } });
       if (displayInput.length > 0) {
         await tx.danServiceRoasteryHoursDisplayLine.createMany({

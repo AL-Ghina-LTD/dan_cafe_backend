@@ -1,4 +1,4 @@
-# Dan Services — End-to-End Testing Guide (OpenAPI 1.29.0)
+# Dan Services — End-to-End Testing Guide (OpenAPI 1.30.0)
 
 Use this guide for Phase 5 verification across **backend**, **ERP**, and **Flutter customer app**.  
 **Never** point tests at production or shared dev databases unless explicitly labelled.
@@ -12,7 +12,7 @@ Use this guide for Phase 5 verification across **backend**, **ERP**, and **Flutt
 | Backend | Node 20+, PostgreSQL **isolated test DB**, `npm run prisma:migrate:organization` |
 | ERP | Node 20+, `VITE_API_BASE_URL` → backend |
 | Flutter | Flutter 3.13+, `assets/env` with API URL + org slug |
-| Contract | Customer / ERP swagger **1.29.0** synchronized |
+| Contract | Customer / ERP swagger **1.30.0** synchronized |
 
 **Backend automated tests (default):** `cd dan_cafe_backend && npm test` — in-memory Prisma mocks; no DB required.
 
@@ -26,9 +26,9 @@ Use this guide for Phase 5 verification across **backend**, **ERP**, and **Flutt
 
 | # | Steps | Expected |
 |---|--------|----------|
-| C-1 | Sign in as **ADMIN** → Dan Services → Roastery | Edit hours, phone, maps URL, bilingual notices; save |
+| C-1 | Sign in as **ADMIN** → Dan Services → Roastery | Edit contact fields, timezone, **Active**, compact weekly hours (closed toggles + times); save partial PUT (no legacy title/notice/display lines); customer `hoursDisplayEn/Ar` computed server-side |
 | C-2 | Crops / Corners / Packages | Create, reorder, deactivate item |
-| C-3 | Crops page copy | Update list title/headline EN+AR |
+| C-3 | ERP nav | No **Crops Page Settings** (Flutter localizes collection chrome); `/dan-services/crops-page` route removed |
 | C-4 | Sign in as **MANAGER** | Enquiries + Roastery read only; no crop edit |
 | C-5 | Sign in as **EMPLOYEE** | No Dan Services menu entries |
 
@@ -128,7 +128,9 @@ flutter build ios --no-codesign   # macOS only
 
 **Dan Services–focused Flutter tests:** `dan_service_enquiry_mapper_test.dart`, `dan_services_flow_test.dart`, `dan_services_roastery_fallback_test.dart`.
 
-**Dan Services backend unit tests:** `createEnquiry.service.test.ts`, `listEnquiries.service.test.ts`, `enquiryDto.test.ts`, `danServices.schema.test.ts`, `openApiSurfaces.test.ts` (version 1.29.0).
+**Dan Services backend unit tests:** `createEnquiry.service.test.ts`, `listEnquiries.service.test.ts`, `enquiryDto.test.ts`, `danServices.schema.test.ts`, `openApiSurfaces.test.ts` (version 1.30.0).
+
+**Phase 4 simplification manual regression:** [`DAN_SERVICES_SIMPLIFICATION_MANUAL_REGRESSION.md`](./DAN_SERVICES_SIMPLIFICATION_MANUAL_REGRESSION.md).
 
 **ERP contract sync (after backend OpenAPI change):**
 
@@ -158,7 +160,7 @@ Dan Services tables: crops, corners, packages, corner choices, roastery, enquiri
 ## 12. Production release readiness
 
 - [ ] All automated suites green on release branch  
-- [ ] OpenAPI 1.29.0 published and clients regenerated  
+- [ ] OpenAPI 1.30.0 published and clients regenerated  
 - [ ] Manual checklist sections 2–9 executed on staging  
 - [ ] No outstanding Sev-1/2 Dan Services defects  
 - [ ] Ops: seed script does not overwrite admin-edited catalogue on redeploy (verify `seedCatalogue` behaviour in staging)

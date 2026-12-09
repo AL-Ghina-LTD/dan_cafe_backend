@@ -11,7 +11,9 @@ import {
   CUSTOMER_MENU_MAX_LIMIT,
   normalizeCustomerMenuSearch,
 } from './branchMenuQuery';
+import { loadCustomerFavouriteProductIds } from '../../favourites/customerFavouriteProductIds';
 import {
+  applyFavouriteFlagsToMenuProducts,
   toCustomerMenuProduct,
   type CustomerBranchMenu,
   type MenuProductRow,
@@ -20,6 +22,7 @@ import {
 export async function getCustomerBranchMenu(input: {
   organizationPrisma: OrganizationPrismaClient;
   branchIdParam: string;
+  customerUserId?: string;
   page?: number;
   limit?: number;
   search?: string;
@@ -85,9 +88,19 @@ export async function getCustomerBranchMenu(input: {
 
   const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
+  let products = rows.map((row) => toCustomerMenuProduct(row));
+  if (input.customerUserId) {
+    const favouriteIds = await loadCustomerFavouriteProductIds({
+      organizationPrisma: input.organizationPrisma,
+      customerUserId: input.customerUserId,
+      productIds: products.map((product) => product.id),
+    });
+    products = applyFavouriteFlagsToMenuProducts(products, favouriteIds);
+  }
+
   return {
     branch,
-    products: rows.map(toCustomerMenuProduct),
+    products,
     pagination: {
       page,
       limit,

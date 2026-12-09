@@ -3,7 +3,9 @@ import { BranchStatus, OrderStatus, Prisma } from '@prisma/client-organization';
 
 import { BranchError } from '../../branches/errors';
 import { parseBranchIdParam } from '../../branches/parseBranchId';
+import { loadCustomerFavouriteProductIds } from '../../favourites/customerFavouriteProductIds';
 import {
+  applyFavouriteFlagsToMenuProducts,
   toCustomerMenuProduct,
   type CustomerMenuProduct,
 } from './branchMenuDto';
@@ -30,6 +32,7 @@ function normalizeLimit(limit?: number): number {
 export async function getCustomerBranchBestSellingProducts(input: {
   organizationPrisma: OrganizationPrismaClient;
   branchIdParam: string;
+  customerUserId?: string;
   limit?: number;
 }): Promise<CustomerBranchBestSellingProducts> {
   const branchId = parseBranchIdParam(input.branchIdParam);
@@ -113,6 +116,15 @@ export async function getCustomerBranchBestSellingProducts(input: {
         isAvailable: row.isAvailable,
       }),
     );
+  }
+
+  if (input.customerUserId && products.length > 0) {
+    const favouriteIds = await loadCustomerFavouriteProductIds({
+      organizationPrisma: input.organizationPrisma,
+      customerUserId: input.customerUserId,
+      productIds: products.map((product) => product.id),
+    });
+    return { products: applyFavouriteFlagsToMenuProducts(products, favouriteIds) };
   }
 
   return { products };

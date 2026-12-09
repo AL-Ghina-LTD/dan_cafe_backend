@@ -45,7 +45,7 @@ Object.assign(master.components.schemas, adminSchemas);
 if (!master.tags.some((t) => t.name === adminFragment.tag.name)) {
   master.tags.push(adminFragment.tag);
 }
-master.info.version = '1.29.0';
+master.info.version = '1.30.0';
 
 const menuProduct = master.components.schemas.CustomerMenuProduct;
 if (!menuProduct) {

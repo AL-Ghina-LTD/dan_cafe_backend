@@ -13,6 +13,7 @@ import {
   countAvailableCupRewardGrants,
   peekOldestAvailableCupRewardGrant,
 } from './cupRewardGrant.service';
+import { finalizeExpiredCupRewardRedemptionOrders } from './finalizeExpiredCupRewardRedemptionOrders.service';
 import { reconcileCupProgressRewards } from './reconcileCupProgressRewards';
 
 export type CustomerCupRewardAvailableRewardPublic = {
@@ -37,6 +38,7 @@ export async function getCustomerCupRewardSummary(input: {
   customerUserId: string;
 }): Promise<CustomerCupRewardSummaryPublic> {
   return input.organizationPrisma.$transaction(async (tx) => {
+    const now = new Date();
     const config = await loadCupRewardConfig(tx);
     const requiredPaidCups = requiredPaidCupsForFree(config.freeCupNumber);
 
@@ -54,6 +56,8 @@ export async function getCustomerCupRewardSummary(input: {
         availableReward: null,
       };
     }
+
+    await finalizeExpiredCupRewardRedemptionOrders(tx, input.customerUserId, now);
 
     await ensureCustomerCupRewardAccount(tx, input.customerUserId);
     let account = await lockCustomerCupRewardAccount(tx, input.customerUserId);

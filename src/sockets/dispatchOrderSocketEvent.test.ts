@@ -3,6 +3,10 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 
 import { ORDER_SOCKET_EVENTS } from './orderSocketEvents';
 import {
+  CANCELLATION_SOURCE,
+  CANCELLED_BY_ACTOR,
+} from './orderCancellationSocketMeta';
+import {
   dispatchOrderSocketEvent,
   resetOrderSocketIoGetterForTest,
   setOrderSocketIoGetterForTest,
@@ -64,7 +68,66 @@ describe('dispatchOrderSocketEvent', () => {
       assert.equal(entry.payload.event, ORDER_SOCKET_EVENTS.placed);
       assert.equal(entry.payload.occurredAt, occurredAt.toISOString());
       assert.equal(entry.payload.eventId, `order:${ORDER_ID}:${ORDER_SOCKET_EVENTS.placed}`);
+      assert.equal(entry.payload.orderNumber, undefined);
     }
+  });
+
+  it('includes orderNumber on order.placed when provided', () => {
+    const { io, emissions } = createRecordingIo();
+    setOrderSocketIoGetterForTest(() => io as never);
+
+    dispatchOrderSocketEvent({
+      organizationId: ORG_ID,
+      orderId: ORDER_ID,
+      branchId: BRANCH_ID,
+      customerUserId: CUSTOMER_ID,
+      event: ORDER_SOCKET_EVENTS.placed,
+      orderNumber: '  DC-251208-000042  ',
+    });
+
+    assert.equal(emissions.length, 2);
+    for (const entry of emissions) {
+      assert.equal(entry.payload.orderNumber, 'DC-251208-000042');
+    }
+  });
+
+  it('omits orderNumber on non-placed events even when provided', () => {
+    const { io, emissions } = createRecordingIo();
+    setOrderSocketIoGetterForTest(() => io as never);
+
+    dispatchOrderSocketEvent({
+      organizationId: ORG_ID,
+      orderId: ORDER_ID,
+      branchId: BRANCH_ID,
+      customerUserId: CUSTOMER_ID,
+      event: ORDER_SOCKET_EVENTS.ready,
+      orderNumber: 'DC-251208-000042',
+    });
+
+    assert.equal(emissions[0]?.payload.orderNumber, undefined);
+  });
+
+  it('includes cancellation metadata on order.cancelled', () => {
+    const { io, emissions } = createRecordingIo();
+    setOrderSocketIoGetterForTest(() => io as never);
+
+    dispatchOrderSocketEvent({
+      organizationId: ORG_ID,
+      orderId: ORDER_ID,
+      branchId: BRANCH_ID,
+      customerUserId: CUSTOMER_ID,
+      event: ORDER_SOCKET_EVENTS.cancelled,
+      orderNumber: 'DC-9',
+      cancelledByActor: CANCELLED_BY_ACTOR.customer,
+      cancellationSource: CANCELLATION_SOURCE.directCustomerCancel,
+    });
+
+    assert.equal(emissions[0]?.payload.orderNumber, 'DC-9');
+    assert.equal(emissions[0]?.payload.cancelledByActor, CANCELLED_BY_ACTOR.customer);
+    assert.equal(
+      emissions[0]?.payload.cancellationSource,
+      CANCELLATION_SOURCE.directCustomerCancel,
+    );
   });
 
   it('no-ops when Socket.IO is not initialized', () => {

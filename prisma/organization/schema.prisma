@@ -74,6 +74,7 @@ model OrganizationUser {
   notificationOutbox             NotificationOutbox[]   @relation("CustomerNotificationOutbox")
   danServiceEnquiries            DanServiceEnquiry[]    @relation("CustomerDanServiceEnquiries")
   danServiceEnquiryIdempotencyKeys DanServiceEnquiryIdempotencyKey[]
+  productFavourites              CustomerProductFavourite[] @relation("CustomerProductFavourites")
 
   @@index([status])
   @@map("users")
@@ -361,10 +362,27 @@ model Product {
   category       Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   branchProducts BranchProduct[]
   orderItems     OrderItem[]
+  customerFavourites CustomerProductFavourite[]
 
   @@index([categoryId, isActive, sortOrder])
   @@index([isActive])
   @@map("products")
+}
+
+// --- CUSTOMER-FAV: per-customer saved menu products (organization DB) ---
+
+model CustomerProductFavourite {
+  id             String   @id @default(uuid()) @db.Uuid
+  customerUserId String   @map("customer_user_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  customer OrganizationUser @relation("CustomerProductFavourites", fields: [customerUserId], references: [id], onDelete: Cascade)
+  product  Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerUserId, productId])
+  @@index([customerUserId, createdAt(sort: Desc)])
+  @@map("customer_product_favourites")
 }
 
 // --- MENU-2: branch product offering (organization DB) ---

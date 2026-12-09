@@ -1,0 +1,169 @@
+{
+  "tag": {
+    "name": "CustomerFavourites",
+    "description": "Authenticated customer saved menu products (tenant-scoped)"
+  },
+  "paths": {
+    "/api/customer/favourites": {
+      "get": {
+        "tags": ["CustomerFavourites"],
+        "operationId": "listCustomerFavourites",
+        "summary": "List customer product favourites",
+        "description": "Returns the authenticated customer's saved products with current localized names, images, prices and branch-specific availability.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+            "description": "Branch used for current availability and pricing context"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Favourite products",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CustomerFavouritesListSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Branch not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BranchErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["CustomerFavourites"],
+        "operationId": "addCustomerFavourite",
+        "summary": "Add product favourite",
+        "description": "Saves a product for the authenticated customer. Repeated requests are idempotent.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/OrganizationSlugHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AddCustomerFavouriteBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already favourited",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AddCustomerFavouriteSuccess" }
+              }
+            }
+          },
+          "201": {
+            "description": "Favourite created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AddCustomerFavouriteSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FavouriteErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/favourites/{productId}": {
+      "delete": {
+        "tags": ["CustomerFavourites"],
+        "operationId": "removeCustomerFavourite",
+        "summary": "Remove product favourite",
+        "description": "Removes the authenticated customer's favourite for the given product. Idempotent when already absent.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/OrganizationSlugHeader" },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Favourite removed or already absent",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RemoveCustomerFavouriteSuccess" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "customerMenuProductExtras": {
+    "isFavourite": {
+      "type": "boolean",
+      "description": "True when the authenticated customer saved this product; always false for guests."
+    }
+  }
+}

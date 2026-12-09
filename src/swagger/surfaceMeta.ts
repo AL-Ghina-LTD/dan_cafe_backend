@@ -3,7 +3,7 @@ import type { SwaggerSurfaceId } from './surfacePathRegistry';
 export type SurfaceMeta = {
   id: SwaggerSurfaceId;
   /** Swagger UI dropdown label */
-  displayName: 'Customer' | 'ERP' | 'Super Admin';
+  displayName: 'Customer' | 'ERP';
   /** Served JSON path */
   jsonPath: `/api-docs/${string}.json`;
   infoTitle: string;
@@ -25,15 +25,7 @@ export const SWAGGER_SURFACES: readonly SurfaceMeta[] = [
     jsonPath: '/api-docs/erp.json',
     infoTitle: 'Dan Cafe ERP API',
     infoDescription:
-      'Organization operational portal for ADMIN, MANAGER, and EMPLOYEE (email + password). Includes staff auth, branch/menu administration, and staff provisioning. Not the platform Super Admin.',
-  },
-  {
-    id: 'superAdmin',
-    displayName: 'Super Admin',
-    jsonPath: '/api-docs/super-admin.json',
-    infoTitle: 'Dan Cafe Platform Super Admin API',
-    infoDescription:
-      'Platform / SaaS owner APIs (organizations, provisioning, subscriptions). Separate from organization ADMIN. Only documented endpoints that exist today are included.',
+      'Organization operational portal for ADMIN, MANAGER, and EMPLOYEE (email + password). Includes staff auth, branch/menu administration, and staff provisioning.',
   },
 ] as const;
 

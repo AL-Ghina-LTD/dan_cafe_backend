@@ -3,11 +3,15 @@ import { type Prisma } from '@prisma/client-organization';
 import type { CupRewardConfigSnapshot } from './cupRewardConfig';
 import { requiredPaidCupsForFree } from './cupRewardConfig';
 import type { CupRewardAccountRow } from './cupRewardAccount.service';
+import {
+  clearInvalidCupProgressWhilePaused,
+  isCustomerCupRewardEarningPaused,
+} from './cupRewardEarningPause.service';
 import { createEarnedCupRewardGrants } from './cupRewardGrant.service';
 
 /**
- * Applies earned cup rewards when progress meets the current configured target.
- * Each earned reward is stored as a grant with the active reward value snapshot.
+ * Applies at most one earned cup reward per call when progress meets the target
+ * and earning is not paused. Progress resets to zero on grant with no carry-forward.
  */
 export async function reconcileCupProgressRewards(
   tx: Prisma.TransactionClient,
@@ -22,40 +26,41 @@ export async function reconcileCupProgressRewards(
     return input.account;
   }
 
-  let progress = input.account.currentProgress;
-  let available = input.account.availableFreeCups;
-  let earnedCount = 0;
-  let progressConsumed = 0;
+  const earningPaused = await isCustomerCupRewardEarningPaused(
+    tx,
+    input.account.customerUserId,
+  );
 
-  while (progress >= requiredPaid) {
-    progress -= requiredPaid;
-    progressConsumed += requiredPaid;
-    available += 1;
-    earnedCount += 1;
+  if (earningPaused) {
+    const progressAfter = await clearInvalidCupProgressWhilePaused(tx, input.account);
+    return { ...input.account, currentProgress: progressAfter };
   }
 
-  if (earnedCount > 0) {
-    await tx.customerCupRewardAccount.update({
-      where: { customerUserId: input.account.customerUserId },
-      data: {
-        currentProgress: progress,
-        availableFreeCups: available,
-      },
-    });
-
-    await createEarnedCupRewardGrants(tx, {
-      customerUserId: input.account.customerUserId,
-      count: earnedCount,
-      config: input.config,
-      sourceOrderId: input.sourceOrderId,
-      account: input.account,
-      progressAfter: progress,
-      availableAfter: available,
-      progressConsumed,
-    });
-
-    return { ...input.account, currentProgress: progress, availableFreeCups: available };
+  const progress = input.account.currentProgress;
+  if (progress < requiredPaid) {
+    return input.account;
   }
 
-  return input.account;
+  const availableAfter = input.account.availableFreeCups + 1;
+
+  await tx.customerCupRewardAccount.update({
+    where: { customerUserId: input.account.customerUserId },
+    data: {
+      currentProgress: 0,
+      availableFreeCups: availableAfter,
+    },
+  });
+
+  await createEarnedCupRewardGrants(tx, {
+    customerUserId: input.account.customerUserId,
+    count: 1,
+    config: input.config,
+    sourceOrderId: input.sourceOrderId,
+    account: input.account,
+    progressAfter: 0,
+    availableAfter,
+    progressConsumed: requiredPaid,
+  });
+
+  return { ...input.account, currentProgress: 0, availableFreeCups: availableAfter };
 }

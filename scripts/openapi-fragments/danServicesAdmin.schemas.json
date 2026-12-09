@@ -334,13 +334,14 @@
   "PutAdminDanServicesRoasteryBody": {
     "type": "object",
     "minProperties": 1,
+    "description": "Partial update. Omitted scalar keys are left unchanged. Legacy title/headline/notice and hoursDisplayLines remain optional for older ERP clients.",
     "properties": {
-      "titleEn": { "type": "string" },
-      "titleAr": { "type": "string" },
-      "headlineEn": { "type": "string" },
-      "headlineAr": { "type": "string" },
-      "sublineEn": { "type": "string" },
-      "sublineAr": { "type": "string" },
+      "titleEn": { "type": "string", "description": "Legacy marketing copy (optional)." },
+      "titleAr": { "type": "string", "description": "Legacy marketing copy (optional)." },
+      "headlineEn": { "type": "string", "description": "Legacy marketing copy (optional)." },
+      "headlineAr": { "type": "string", "description": "Legacy marketing copy (optional)." },
+      "sublineEn": { "type": "string", "description": "Legacy marketing copy (optional)." },
+      "sublineAr": { "type": "string", "description": "Legacy marketing copy (optional)." },
       "googleListingNameEn": { "type": "string" },
       "googleListingNameAr": { "type": "string" },
       "addressEn": { "type": "string" },
@@ -354,14 +355,16 @@
       "sourceCheckedOn": { "type": "string", "nullable": true },
       "sourceNoteEn": { "type": "string", "nullable": true },
       "sourceNoteAr": { "type": "string", "nullable": true },
-      "noticeEn": { "type": "string" },
-      "noticeAr": { "type": "string" },
+      "noticeEn": { "type": "string", "description": "Legacy customer notice (optional)." },
+      "noticeAr": { "type": "string", "description": "Legacy customer notice (optional)." },
+      "isActive": { "type": "boolean", "description": "Roastery visibility for customer GET." },
       "hours": {
         "type": "array",
         "items": { "$ref": "#/components/schemas/DanServicesRoasteryHoursRow" }
       },
       "hoursDisplayLines": {
         "type": "array",
+        "description": "Legacy manual display lines (optional). When omitted, existing DB rows are preserved. Customer hoursDisplayEn/Ar are always computed from hours[].",
         "items": { "$ref": "#/components/schemas/DanServicesRoasteryHoursDisplayLineBilingual" }
       }
     }
@@ -373,7 +376,12 @@
         "type": "object",
         "required": ["isActive"],
         "properties": {
-          "isActive": { "type": "boolean" }
+          "isActive": { "type": "boolean" },
+          "hoursDisplayLines": {
+            "type": "array",
+            "description": "Legacy ERP-editable lines stored in DB (customer API uses computed hoursDisplayEn/Ar).",
+            "items": { "$ref": "#/components/schemas/DanServicesRoasteryHoursDisplayLineBilingual" }
+          }
         }
       }
     ]

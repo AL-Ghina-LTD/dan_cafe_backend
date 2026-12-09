@@ -4,7 +4,9 @@ import { BranchStatus } from '@prisma/client-organization';
 import { BranchError } from '../../branches/errors';
 import { parseBranchIdParam } from '../../branches/parseBranchId';
 import { buildCustomerBranchAvailableOfferingWhere } from './branchMenuQuery';
+import { loadCustomerFavouriteProductIds } from '../../favourites/customerFavouriteProductIds';
 import {
+  applyFavouriteFlagsToMenuProducts,
   toCustomerMenuProduct,
   type CustomerMenuProduct,
 } from './branchMenuDto';
@@ -18,6 +20,7 @@ export type CustomerBranchLatestProducts = {
 export async function getCustomerBranchLatestProducts(input: {
   organizationPrisma: OrganizationPrismaClient;
   branchIdParam: string;
+  customerUserId?: string;
 }): Promise<CustomerBranchLatestProducts> {
   const branchId = parseBranchIdParam(input.branchIdParam);
 
@@ -51,12 +54,21 @@ export async function getCustomerBranchLatestProducts(input: {
     take: LATEST_PRODUCTS_LIMIT,
   });
 
-  const products = offerings.map((row) =>
+  let products = offerings.map((row) =>
     toCustomerMenuProduct({
       ...row.product,
       isAvailable: row.isAvailable,
     }),
   );
+
+  if (input.customerUserId) {
+    const favouriteIds = await loadCustomerFavouriteProductIds({
+      organizationPrisma: input.organizationPrisma,
+      customerUserId: input.customerUserId,
+      productIds: products.map((product) => product.id),
+    });
+    products = applyFavouriteFlagsToMenuProducts(products, favouriteIds);
+  }
 
   return { products };
 }

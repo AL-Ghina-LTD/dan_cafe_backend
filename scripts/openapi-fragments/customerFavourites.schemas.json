@@ -1,0 +1,74 @@
+{
+  "AddCustomerFavouriteBody": {
+    "type": "object",
+    "required": ["productId"],
+    "properties": {
+      "productId": { "type": "string", "format": "uuid" }
+    }
+  },
+  "AddCustomerFavouriteData": {
+    "type": "object",
+    "required": ["productId", "created"],
+    "properties": {
+      "productId": { "type": "string", "format": "uuid" },
+      "created": {
+        "type": "boolean",
+        "description": "True when a new favourite row was created"
+      }
+    }
+  },
+  "AddCustomerFavouriteSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "data": { "$ref": "#/components/schemas/AddCustomerFavouriteData" }
+    }
+  },
+  "RemoveCustomerFavouriteData": {
+    "type": "object",
+    "required": ["productId", "removed"],
+    "properties": {
+      "productId": { "type": "string", "format": "uuid" },
+      "removed": {
+        "type": "boolean",
+        "description": "True when a favourite row was deleted"
+      }
+    }
+  },
+  "RemoveCustomerFavouriteSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "data": { "$ref": "#/components/schemas/RemoveCustomerFavouriteData" }
+    }
+  },
+  "CustomerFavouritesListData": {
+    "type": "object",
+    "required": ["products"],
+    "properties": {
+      "products": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/CustomerMenuProduct" }
+      }
+    }
+  },
+  "CustomerFavouritesListSuccess": {
+    "type": "object",
+    "required": ["success", "data"],
+    "properties": {
+      "success": { "type": "boolean", "example": true },
+      "data": { "$ref": "#/components/schemas/CustomerFavouritesListData" }
+    }
+  },
+  "FavouriteErrorResponse": {
+    "type": "object",
+    "required": ["success", "error", "message"],
+    "properties": {
+      "success": { "type": "boolean", "example": false },
+      "error": { "type": "string" },
+      "message": { "type": "string" }
+    }
+  }
+}

@@ -1,5 +1,9 @@
 import { dispatchOrderSocketEvent } from '../../sockets/dispatchOrderSocketEvent';
 import type { OrderSocketEventName } from '../../sockets/orderSocketEvents';
+import type {
+  CancellationSource,
+  CancelledByActor,
+} from '../../sockets/orderCancellationSocketMeta';
 
 export type OrderSocketAfterCommitInput = {
   organizationId: string;
@@ -8,6 +12,9 @@ export type OrderSocketAfterCommitInput = {
   customerUserId: string;
   event: OrderSocketEventName;
   occurredAt?: Date;
+  orderNumber?: string;
+  cancelledByActor?: CancelledByActor;
+  cancellationSource?: CancellationSource;
 };
 
 /** Fire-and-forget post-commit socket delivery (never blocks or rolls back HTTP). */

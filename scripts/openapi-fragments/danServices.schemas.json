@@ -260,6 +260,8 @@
       "sublineAr",
       "isPickupBranch",
       "googleListingName",
+      "googleListingNameEn",
+      "googleListingNameAr",
       "addressEn",
       "addressAr",
       "phoneE164",
@@ -293,7 +295,21 @@
         "enum": [false],
         "description": "Always false. Roastery is never a pickup branch."
       },
-      "googleListingName": { "type": "string", "example": "Dan Beverages — General Administration" },
+      "googleListingName": {
+        "type": "string",
+        "example": "Dan Beverages — General Administration",
+        "description": "English Google Maps listing label (same value as googleListingNameEn). Retained for older mobile clients."
+      },
+      "googleListingNameEn": {
+        "type": "string",
+        "example": "Dan Beverages — General Administration",
+        "description": "English Google Maps listing label."
+      },
+      "googleListingNameAr": {
+        "type": "string",
+        "example": "دان للمشروبات — الإدارة العامة",
+        "description": "Arabic Google Maps listing label."
+      },
       "addressEn": {
         "type": "string",
         "example": "Mohammed Al Qazzaz Street, Al Janadiriyah, Riyadh 13612"
@@ -326,8 +342,16 @@
         "type": "array",
         "items": { "$ref": "#/components/schemas/DanServicesRoasteryHoursRow" }
       },
-      "hoursDisplayEn": { "type": "array", "items": { "type": "string" } },
-      "hoursDisplayAr": { "type": "array", "items": { "type": "string" } }
+      "hoursDisplayEn": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Read-only. Generated from structured hours[] (grouped weekdays, wall-clock in roastery timezone)."
+      },
+      "hoursDisplayAr": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Read-only Arabic display lines; same grouping as hoursDisplayEn."
+      }
     }
   },
   "DanServicesRoasterySuccess": {

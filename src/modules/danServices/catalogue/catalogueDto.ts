@@ -9,6 +9,8 @@ import type {
   DanServiceCropsPage,
 } from '@prisma/client-organization';
 
+import { formatRoasteryHoursDisplay } from './roasteryHoursDisplay';
+
 function money(value: { toString(): string } | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   return value.toString();
@@ -94,11 +96,8 @@ export function toCustomerPackageDto(row: DanServicePackage) {
   };
 }
 
-export function toCustomerRoasteryDto(
-  row: DanServiceRoastery,
-  hours: DanServiceRoasteryHour[],
-  hoursDisplay: DanServiceRoasteryHoursDisplayLine[],
-) {
+export function toCustomerRoasteryDto(row: DanServiceRoastery, hours: DanServiceRoasteryHour[]) {
+  const { hoursDisplayEn, hoursDisplayAr } = formatRoasteryHoursDisplay(hours);
   return {
     id: row.id,
     titleEn: row.titleEn,
@@ -131,10 +130,24 @@ export function toCustomerRoasteryDto(
       open: h.open,
       close: h.close,
     })),
-    hoursDisplay: hoursDisplay.map((line) => line.textEn),
-    hoursDisplayLines: hoursDisplay.map((line) => ({
+    hoursDisplayEn,
+    hoursDisplayAr,
+  };
+}
+
+/** Staff GET: customer roastery payload + admin metadata (legacy DB display lines for ERP). */
+export function toAdminRoasteryDto(
+  row: DanServiceRoastery,
+  hours: DanServiceRoasteryHour[],
+  hoursDisplayLines: DanServiceRoasteryHoursDisplayLine[],
+) {
+  return {
+    ...toCustomerRoasteryDto(row, hours),
+    isActive: row.isActive,
+    hoursDisplayLines: hoursDisplayLines.map((line) => ({
       textEn: line.textEn,
       textAr: line.textAr,
+      sortOrder: line.sortOrder,
     })),
   };
 }

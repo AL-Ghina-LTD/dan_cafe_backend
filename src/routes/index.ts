@@ -14,6 +14,7 @@ export { default as customerNotificationPreferencesRoutes } from './customer/not
 export { default as customerLoyaltyRoutes } from './customer/loyalty.route';
 export { default as customerCupRewardsRoutes } from './customer/cupRewards.route';
 export { default as customerServicesRoutes } from './customer/services.route';
+export { default as customerFavouritesRoutes } from './customer/favourites.route';
 export { default as staffServicesRoutes } from './staff/services.route';
 export { default as adminMembershipRoutes } from './admin/membership.route';
 export { default as adminReportsRoutes } from './admin/reports.route';

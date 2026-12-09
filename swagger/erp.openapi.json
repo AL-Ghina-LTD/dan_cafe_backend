@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Dan Cafe ERP API",
-    "description": "Organization operational portal for ADMIN, MANAGER, and EMPLOYEE (email + password). Includes staff auth, branch/menu administration, and staff provisioning. Not the platform Super Admin.",
-    "version": "1.29.0"
+    "description": "Organization operational portal for ADMIN, MANAGER, and EMPLOYEE (email + password). Includes staff auth, branch/menu administration, and staff provisioning.",
+    "version": "1.31.0"
   },
   "servers": [
     {
@@ -6829,6 +6829,8 @@
           "sublineAr",
           "isPickupBranch",
           "googleListingName",
+          "googleListingNameEn",
+          "googleListingNameAr",
           "addressEn",
           "addressAr",
           "phoneE164",
@@ -6887,7 +6889,18 @@
           },
           "googleListingName": {
             "type": "string",
-            "example": "Dan Beverages — General Administration"
+            "example": "Dan Beverages — General Administration",
+            "description": "English Google Maps listing label (same value as googleListingNameEn). Retained for older mobile clients."
+          },
+          "googleListingNameEn": {
+            "type": "string",
+            "example": "Dan Beverages — General Administration",
+            "description": "English Google Maps listing label."
+          },
+          "googleListingNameAr": {
+            "type": "string",
+            "example": "دان للمشروبات — الإدارة العامة",
+            "description": "Arabic Google Maps listing label."
           },
           "addressEn": {
             "type": "string",
@@ -6953,13 +6966,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Read-only. Generated from structured hours[] (grouped weekdays, wall-clock in roastery timezone)."
           },
           "hoursDisplayAr": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Read-only Arabic display lines; same grouping as hoursDisplayEn."
           }
         }
       },
@@ -8191,24 +8206,31 @@
       "PutAdminDanServicesRoasteryBody": {
         "type": "object",
         "minProperties": 1,
+        "description": "Partial update. Omitted scalar keys are left unchanged. Legacy title/headline/notice and hoursDisplayLines remain optional for older ERP clients.",
         "properties": {
           "titleEn": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy marketing copy (optional)."
           },
           "titleAr": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy marketing copy (optional)."
           },
           "headlineEn": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy marketing copy (optional)."
           },
           "headlineAr": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy marketing copy (optional)."
           },
           "sublineEn": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy marketing copy (optional)."
           },
           "sublineAr": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy marketing copy (optional)."
           },
           "googleListingNameEn": {
             "type": "string"
@@ -8253,10 +8275,16 @@
             "nullable": true
           },
           "noticeEn": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy customer notice (optional)."
           },
           "noticeAr": {
-            "type": "string"
+            "type": "string",
+            "description": "Legacy customer notice (optional)."
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Roastery visibility for customer GET."
           },
           "hours": {
             "type": "array",
@@ -8266,6 +8294,7 @@
           },
           "hoursDisplayLines": {
             "type": "array",
+            "description": "Legacy manual display lines (optional). When omitted, existing DB rows are preserved. Customer hoursDisplayEn/Ar are always computed from hours[].",
             "items": {
               "$ref": "#/components/schemas/DanServicesRoasteryHoursDisplayLineBilingual"
             }
@@ -8285,6 +8314,13 @@
             "properties": {
               "isActive": {
                 "type": "boolean"
+              },
+              "hoursDisplayLines": {
+                "type": "array",
+                "description": "Legacy ERP-editable lines stored in DB (customer API uses computed hoursDisplayEn/Ar).",
+                "items": {
+                  "$ref": "#/components/schemas/DanServicesRoasteryHoursDisplayLineBilingual"
+                }
               }
             }
           }

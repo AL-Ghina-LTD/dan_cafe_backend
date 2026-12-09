@@ -3,7 +3,7 @@
   "info": {
     "title": "Dan Cafe Customer API",
     "description": "Customer mobile application (Flutter). Phone OTP authentication, branches, and branch menu. Tenant: production API hostname; local dev: X-Organization-Slug header.",
-    "version": "1.29.0"
+    "version": "1.31.0"
   },
   "servers": [
     {
@@ -51,6 +51,10 @@
     {
       "name": "DanServices",
       "description": "Dan Services hub, catalogues, and enquiry APIs. Content responses are source English copy only — Flutter localizes. Sample prices are illustrative only. Roastery is not a pickup branch."
+    },
+    {
+      "name": "CustomerFavourites",
+      "description": "Authenticated customer saved menu products (tenant-scoped)"
     }
   ],
   "paths": {
@@ -891,6 +895,219 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CustomerCupRewardSummarySuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/favourites": {
+      "get": {
+        "tags": [
+          "CustomerFavourites"
+        ],
+        "operationId": "listCustomerFavourites",
+        "summary": "List customer product favourites",
+        "description": "Returns the authenticated customer's saved products with current localized names, images, prices and branch-specific availability.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Branch used for current availability and pricing context"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Favourite products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerFavouritesListSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Branch not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "CustomerFavourites"
+        ],
+        "operationId": "addCustomerFavourite",
+        "summary": "Add product favourite",
+        "description": "Saves a product for the authenticated customer. Repeated requests are idempotent.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCustomerFavouriteBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already favourited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddCustomerFavouriteSuccess"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Favourite created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddCustomerFavouriteSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-customer session)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavouriteErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customer/favourites/{productId}": {
+      "delete": {
+        "tags": [
+          "CustomerFavourites"
+        ],
+        "operationId": "removeCustomerFavourite",
+        "summary": "Remove product favourite",
+        "description": "Removes the authenticated customer's favourite for the given product. Idempotent when already absent.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Favourite removed or already absent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveCustomerFavouriteSuccess"
                 }
               }
             }
@@ -3800,7 +4017,8 @@
           "isAvailable",
           "isInStock",
           "categoryId",
-          "categoryCode"
+          "categoryCode",
+          "isFavourite"
         ],
         "properties": {
           "id": {
@@ -3848,6 +4066,10 @@
           "categoryCode": {
             "type": "string",
             "description": "Master menu category code (useful to distinguish drinks from bakery without a second menu)"
+          },
+          "isFavourite": {
+            "type": "boolean",
+            "description": "True when the authenticated customer saved this product; always false for guests."
           }
         }
       },
@@ -5016,6 +5238,8 @@
           "sublineAr",
           "isPickupBranch",
           "googleListingName",
+          "googleListingNameEn",
+          "googleListingNameAr",
           "addressEn",
           "addressAr",
           "phoneE164",
@@ -5074,7 +5298,18 @@
           },
           "googleListingName": {
             "type": "string",
-            "example": "Dan Beverages — General Administration"
+            "example": "Dan Beverages — General Administration",
+            "description": "English Google Maps listing label (same value as googleListingNameEn). Retained for older mobile clients."
+          },
+          "googleListingNameEn": {
+            "type": "string",
+            "example": "Dan Beverages — General Administration",
+            "description": "English Google Maps listing label."
+          },
+          "googleListingNameAr": {
+            "type": "string",
+            "example": "دان للمشروبات — الإدارة العامة",
+            "description": "Arabic Google Maps listing label."
           },
           "addressEn": {
             "type": "string",
@@ -5140,13 +5375,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Read-only. Generated from structured hours[] (grouped weekdays, wall-clock in roastery timezone)."
           },
           "hoursDisplayAr": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Read-only Arabic display lines; same grouping as hoursDisplayEn."
           }
         }
       },
@@ -6368,6 +6605,134 @@
           },
           "data": {
             "$ref": "#/components/schemas/DanServiceEnquiryPublic"
+          }
+        }
+      },
+      "AddCustomerFavouriteBody": {
+        "type": "object",
+        "required": [
+          "productId"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "AddCustomerFavouriteData": {
+        "type": "object",
+        "required": [
+          "productId",
+          "created"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created": {
+            "type": "boolean",
+            "description": "True when a new favourite row was created"
+          }
+        }
+      },
+      "AddCustomerFavouriteSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/AddCustomerFavouriteData"
+          }
+        }
+      },
+      "RemoveCustomerFavouriteData": {
+        "type": "object",
+        "required": [
+          "productId",
+          "removed"
+        ],
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "True when a favourite row was deleted"
+          }
+        }
+      },
+      "RemoveCustomerFavouriteSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/RemoveCustomerFavouriteData"
+          }
+        }
+      },
+      "CustomerFavouritesListData": {
+        "type": "object",
+        "required": [
+          "products"
+        ],
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerMenuProduct"
+            }
+          }
+        }
+      },
+      "CustomerFavouritesListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/CustomerFavouritesListData"
+          }
+        }
+      },
+      "FavouriteErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           }
         }
       }
