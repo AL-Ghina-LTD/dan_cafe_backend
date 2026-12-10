@@ -130,9 +130,10 @@ describe('Socket.IO Phase 1', () => {
   beforeEach(async () => {
     process.env = { ...envBackup, ORG_JWT_SECRET: JWT_SECRET, NODE_ENV: 'test' };
     process.env.TENANT_RESOLVER_MODE = 'slug-header';
-    if (!process.env.PLATFORM_DATABASE_URL) {
-      process.env.PLATFORM_DATABASE_URL =
-        'postgresql://postgres:postgres@127.0.0.1:5433/dan_cafe_platform?schema=public';
+    if (!process.env.DATABASE_URL) {
+      process.env.DATABASE_URL =
+        process.env.ORGANIZATION_DATABASE_URL ??
+        'postgresql://postgres:postgres@127.0.0.1:5433/dan_cafe?schema=public';
     }
     await resetSocketIoForTest();
     resetSocketIoRuntimeOverridesForTest();

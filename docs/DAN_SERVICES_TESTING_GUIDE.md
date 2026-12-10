@@ -16,7 +16,7 @@ Use this guide for Phase 5 verification across **backend**, **ERP**, and **Flutt
 
 **Backend automated tests (default):** `cd dan_cafe_backend && npm test` — in-memory Prisma mocks; no DB required.
 
-**Optional live DB integration:** Set `DAN_SERVICES_INTEGRATION=1` and `ORGANIZATION_DATABASE_URL` to an **isolated** DB whose URL contains `test` or `_test` (e.g. `dan_cafe_test`). Refuses `dan_cafe` dev data. (Not run in CI by default.)
+**Optional live DB integration:** Set `DAN_SERVICES_INTEGRATION=1` and `DATABASE_URL` to an **isolated** DB whose URL contains `test` or `_test` (e.g. `dan_cafe_test`). Refuses `dan_cafe` dev data. (Not run in CI by default.)
 
 **ERP dev API target:** Set `VITE_API_BASE_URL` to the **same origin:port as your running backend** (Vite proxies `/api` there). Example: backend `PORT=3003` → `VITE_API_BASE_URL=http://localhost:3003` in `.env.local`.
 

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import './types/express';
 import app from './server';
 import { firebaseApp } from './config/firebase';
-import { platformPrisma } from './config/platformDb';
+import { prisma } from './config/database';
 import { registerGracefulShutdown } from './shutdown';
 import { initializeSocketIo } from './sockets';
 import { startNotificationOutboxWorker } from './modules/notifications/notificationOutboxWorker';
@@ -13,10 +13,10 @@ console.log(
   `Firebase Admin initialized (project: ${firebaseApp.options.projectId})`,
 );
 
-platformPrisma
+prisma
   .$connect()
   .then(() => {
-    console.log('Connected to platform database');
+    console.log('Connected to database');
   })
   .catch((error) => {
     console.error('Error connecting to database:', error);

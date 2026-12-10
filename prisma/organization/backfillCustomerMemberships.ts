@@ -12,9 +12,9 @@ import { ensureCustomerMembership } from '../../src/modules/membership/createCus
  * Never logs membership tokens.
  */
 async function main(): Promise<void> {
-  const connectionString = process.env.ORGANIZATION_DATABASE_URL;
+  const connectionString = process.env.DATABASE_URL ?? process.env.ORGANIZATION_DATABASE_URL;
   if (!connectionString?.trim()) {
-    throw new Error('ORGANIZATION_DATABASE_URL is required');
+    throw new Error('DATABASE_URL is required');
   }
 
   const pool = new Pool({ connectionString });

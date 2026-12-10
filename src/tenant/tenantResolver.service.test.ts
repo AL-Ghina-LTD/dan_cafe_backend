@@ -1,32 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type { PrismaClient as PlatformPrismaClient } from '@prisma/client-platform';
+import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
 
 import { DAN_CAFE_ORGANIZATION_SLUG } from './constants';
 import { TenantResolutionError } from './errors';
-import type { OrganizationDatabaseResolver } from './organizationDatabaseResolver';
-import { OrganizationPrismaRegistry } from './organizationPrismaRegistry';
 import { resolveTenant } from './tenantResolver.service';
 
 const DAN_CAFE_ORG_ID = '3d01f6ff-e90e-4981-84e1-b5533f7c5615';
 
-class StubResolver implements OrganizationDatabaseResolver {
-  async resolve() {
-    const connectionString =
-      process.env.ORGANIZATION_DATABASE_URL ??
-      process.env.DATABASE_URL ??
-      'postgresql://postgres:postgres@localhost:5433/dan_cafe?schema=public';
-    return { connectionString };
-  }
-}
-
-function createRegistry() {
-  return new OrganizationPrismaRegistry(new StubResolver());
-}
-
-type MockPlatform = Pick<
-  PlatformPrismaClient,
+type MockPrisma = Pick<
+  OrganizationPrismaClient,
   'organization' | 'organizationDomain'
 >;
 
@@ -50,38 +34,34 @@ function activeOrganization(overrides?: Partial<{ status: string; deletedAt: Dat
 
 describe('resolveTenant', () => {
   it('resolves Dan Cafe in development via X-Organization-Slug', async () => {
-    const platformPrisma = {
+    const mockPrisma = {
       organization: {
         findUnique: async ({ where }: { where: { slug: string } }) =>
           where.slug === DAN_CAFE_ORGANIZATION_SLUG ? activeOrganization() : null,
       },
       organizationDomain: { findFirst: async () => null },
-    } as unknown as PlatformPrismaClient;
+    } as unknown as MockPrisma;
 
-    const registry = createRegistry();
     const tenant = await resolveTenant(
       {
         trustedHostname: 'localhost',
         developmentSlugHeader: DAN_CAFE_ORGANIZATION_SLUG,
         allowDevelopmentSlugHeader: true,
       },
-      { platformPrisma, registry },
+      { prisma: mockPrisma as OrganizationPrismaClient },
     );
 
     assert.equal(tenant.organizationSlug, DAN_CAFE_ORGANIZATION_SLUG);
     assert.equal(tenant.organizationId, DAN_CAFE_ORG_ID);
     assert.equal(tenant.resolutionSource, 'development-slug-header');
-
-    await registry.disconnectAll();
+    assert.equal(tenant.organizationPrisma, mockPrisma);
   });
 
   it('requires a tenant identifier in development when hostname is absent', async () => {
-    const platformPrisma = {
+    const mockPrisma = {
       organization: { findUnique: async () => null },
       organizationDomain: { findFirst: async () => null },
-    } as unknown as PlatformPrismaClient;
-
-    const registry = createRegistry();
+    } as unknown as MockPrisma;
 
     await assert.rejects(
       () =>
@@ -91,7 +71,7 @@ describe('resolveTenant', () => {
             developmentSlugHeader: null,
             allowDevelopmentSlugHeader: true,
           },
-          { platformPrisma, registry },
+          { prisma: mockPrisma as OrganizationPrismaClient },
         ),
       (error: unknown) => {
         assert.ok(error instanceof TenantResolutionError);
@@ -100,17 +80,13 @@ describe('resolveTenant', () => {
         return true;
       },
     );
-
-    await registry.disconnectAll();
   });
 
   it('rejects unknown organization slug in development', async () => {
-    const platformPrisma = {
+    const mockPrisma = {
       organization: { findUnique: async () => null },
       organizationDomain: { findFirst: async () => null },
-    } as unknown as PlatformPrismaClient;
-
-    const registry = createRegistry();
+    } as unknown as MockPrisma;
 
     await assert.rejects(
       () =>
@@ -120,7 +96,7 @@ describe('resolveTenant', () => {
             developmentSlugHeader: 'unknown-brand',
             allowDevelopmentSlugHeader: true,
           },
-          { platformPrisma, registry },
+          { prisma: mockPrisma as OrganizationPrismaClient },
         ),
       (error: unknown) => {
         assert.ok(error instanceof TenantResolutionError);
@@ -129,17 +105,13 @@ describe('resolveTenant', () => {
         return true;
       },
     );
-
-    await registry.disconnectAll();
   });
 
   it('rejects unknown hostname in production mode', async () => {
-    const platformPrisma = {
+    const mockPrisma = {
       organization: { findUnique: async () => null },
       organizationDomain: { findFirst: async () => null },
-    } as unknown as PlatformPrismaClient;
-
-    const registry = createRegistry();
+    } as unknown as MockPrisma;
 
     await assert.rejects(
       () =>
@@ -149,7 +121,7 @@ describe('resolveTenant', () => {
             developmentSlugHeader: DAN_CAFE_ORGANIZATION_SLUG,
             allowDevelopmentSlugHeader: false,
           },
-          { platformPrisma, registry },
+          { prisma: mockPrisma as OrganizationPrismaClient },
         ),
       (error: unknown) => {
         assert.ok(error instanceof TenantResolutionError);
@@ -158,12 +130,10 @@ describe('resolveTenant', () => {
         return true;
       },
     );
-
-    await registry.disconnectAll();
   });
 
   it('rejects inactive organization for an active domain', async () => {
-    const platformPrisma = {
+    const mockPrisma = {
       organization: { findUnique: async () => null },
       organizationDomain: {
         findFirst: async () => ({
@@ -178,9 +148,7 @@ describe('resolveTenant', () => {
           organization: activeOrganization({ status: 'SUSPENDED' }),
         }),
       },
-    } as unknown as PlatformPrismaClient;
-
-    const registry = createRegistry();
+    } as unknown as MockPrisma;
 
     await assert.rejects(
       () =>
@@ -190,7 +158,7 @@ describe('resolveTenant', () => {
             developmentSlugHeader: null,
             allowDevelopmentSlugHeader: false,
           },
-          { platformPrisma, registry },
+          { prisma: mockPrisma as OrganizationPrismaClient },
         ),
       (error: unknown) => {
         assert.ok(error instanceof TenantResolutionError);
@@ -199,12 +167,10 @@ describe('resolveTenant', () => {
         return true;
       },
     );
-
-    await registry.disconnectAll();
   });
 
   it('rejects disabled API domain', async () => {
-    const platformPrisma = {
+    const mockPrisma = {
       organization: { findUnique: async () => null },
       organizationDomain: {
         findFirst: async () => ({
@@ -219,9 +185,7 @@ describe('resolveTenant', () => {
           organization: activeOrganization(),
         }),
       },
-    } as unknown as PlatformPrismaClient;
-
-    const registry = createRegistry();
+    } as unknown as MockPrisma;
 
     await assert.rejects(
       () =>
@@ -231,7 +195,7 @@ describe('resolveTenant', () => {
             developmentSlugHeader: null,
             allowDevelopmentSlugHeader: false,
           },
-          { platformPrisma, registry },
+          { prisma: mockPrisma as OrganizationPrismaClient },
         ),
       (error: unknown) => {
         assert.ok(error instanceof TenantResolutionError);
@@ -240,7 +204,25 @@ describe('resolveTenant', () => {
         return true;
       },
     );
+  });
 
-    await registry.disconnectAll();
+  it('uses the shared prisma client on the tenant context', async () => {
+    const sharedPrisma = {
+      organization: {
+        findUnique: async () => activeOrganization(),
+      },
+      organizationDomain: { findFirst: async () => null },
+    } as unknown as OrganizationPrismaClient;
+
+    const tenant = await resolveTenant(
+      {
+        trustedHostname: null,
+        developmentSlugHeader: DAN_CAFE_ORGANIZATION_SLUG,
+        allowDevelopmentSlugHeader: true,
+      },
+      { prisma: sharedPrisma },
+    );
+
+    assert.equal(tenant.organizationPrisma, sharedPrisma);
   });
 });

@@ -1,12 +1,8 @@
-import type { PrismaClient as PlatformPrismaClient } from '@prisma/client-platform';
+import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
 
-import {
-  ACTIVE_ORGANIZATION_STATUS,
-  DAN_CAFE_ORGANIZATION_SLUG,
-} from './constants';
+import { ACTIVE_ORGANIZATION_STATUS, DAN_CAFE_ORGANIZATION_SLUG } from './constants';
 import { TenantResolutionError } from './errors';
 import { normalizeHostname } from './hostname';
-import type { OrganizationPrismaRegistry } from './organizationPrismaRegistry';
 import type { TenantContext } from './types';
 
 export interface TenantResolverInput {
@@ -16,8 +12,7 @@ export interface TenantResolverInput {
 }
 
 export interface TenantResolverDeps {
-  platformPrisma: PlatformPrismaClient;
-  registry: OrganizationPrismaRegistry;
+  prisma: OrganizationPrismaClient;
 }
 
 function assertOrganizationActive(
@@ -54,11 +49,26 @@ function normalizeSlug(raw: string | null): string | null {
   return slug;
 }
 
+function attachPrisma(
+  organization: { id: string; slug: string },
+  resolutionSource: TenantContext['resolutionSource'],
+  prisma: OrganizationPrismaClient,
+  hostname?: string,
+): TenantContext {
+  return {
+    organizationId: organization.id,
+    organizationSlug: organization.slug,
+    resolutionSource,
+    hostname,
+    organizationPrisma: prisma,
+  };
+}
+
 async function resolveByDevelopmentSlug(
   slug: string,
   deps: TenantResolverDeps,
 ): Promise<TenantContext> {
-  const organization = await deps.platformPrisma.organization.findUnique({
+  const organization = await deps.prisma.organization.findUnique({
     where: { slug },
   });
 
@@ -72,17 +82,7 @@ async function resolveByDevelopmentSlug(
 
   assertOrganizationActive(organization);
 
-  const organizationPrisma = await deps.registry.getClient(
-    organization.id,
-    organization.slug,
-  );
-
-  return {
-    organizationId: organization.id,
-    organizationSlug: organization.slug,
-    resolutionSource: 'development-slug-header',
-    organizationPrisma,
-  };
+  return attachPrisma(organization, 'development-slug-header', deps.prisma);
 }
 
 async function resolveByHostname(
@@ -98,7 +98,7 @@ async function resolveByHostname(
     );
   }
 
-  const domain = await deps.platformPrisma.organizationDomain.findFirst({
+  const domain = await deps.prisma.organizationDomain.findFirst({
     where: {
       hostname: normalized,
       purpose: 'API',
@@ -124,23 +124,16 @@ async function resolveByHostname(
 
   assertOrganizationActive(domain.organization);
 
-  const organizationPrisma = await deps.registry.getClient(
-    domain.organization.id,
-    domain.organization.slug,
+  return attachPrisma(
+    domain.organization,
+    'hostname',
+    deps.prisma,
+    normalized,
   );
-
-  return {
-    organizationId: domain.organization.id,
-    organizationSlug: domain.organization.slug,
-    resolutionSource: 'hostname',
-    hostname: normalized,
-    organizationPrisma,
-  };
 }
 
 /**
  * Resolve tenant from trusted hostname (production) or dev slug header (local only).
- * Never falls back to a default organization.
  */
 export async function resolveTenant(
   input: TenantResolverInput,
@@ -171,5 +164,5 @@ export async function resolveTenant(
   return resolveByHostname(input.trustedHostname, deps);
 }
 
-/** Convenience for tests — Dan Cafe dev slug resolution. */
+/** Convenience for tests ? Dan Cafe dev slug resolution. */
 export const DEV_DAN_CAFE_SLUG = DAN_CAFE_ORGANIZATION_SLUG;

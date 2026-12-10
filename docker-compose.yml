@@ -29,11 +29,8 @@ services:
       - "${DOCKER_API_PORT:-3000}:3000"
     environment:
       NODE_ENV: ${NODE_ENV:-development}
-      # Always 3000 inside the container (overrides PORT=3001 from .env for local dev)
       PORT: "3000"
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-dan_cafe}?schema=public
-      ORGANIZATION_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-dan_cafe}?schema=public
-      PLATFORM_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${PLATFORM_DB:-dan_cafe_platform}?schema=public
     depends_on:
       db:
         condition: service_healthy

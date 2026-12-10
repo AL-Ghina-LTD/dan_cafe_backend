@@ -165,9 +165,10 @@ Structure + HTTP validation cleanup only — **no API contract, database, or bus
 | Request validation | **Joi** | `joi@^18` — centralized under `src/schema/` + `validateRequest` middleware |
 | Database | PostgreSQL **16** | Via Docker Compose `postgres:16-alpine` |
 | ORM | **Prisma 7** | Driver adapter `@prisma/adapter-pg` + `pg` pool |
-| Prisma projects | **Dual** � `prisma/platform/`, `prisma/organization/` | Separate schemas, migrations, generated clients |
-| Generated clients | `@prisma/client-platform`, `@prisma/client-organization` | Import per database; runtime tenant pooling **not** implemented yet |
-| Config | `prisma/organization/prisma.config.ts`, `prisma/platform/prisma.config.ts` | Root `prisma.config.ts` re-exports organization config for compatibility |
+| Prisma project | **Single** � `prisma/organization/` | One schema, one migration chain, one DB on Render |
+| Generated client | `@prisma/client-organization` | Singleton in `src/config/database.ts` |
+| Config | `prisma/organization/prisma.config.ts` | Root `prisma.config.ts` re-exports organization config |
+| Legacy | `prisma/platform/` (archived) | **Do not** migrate deploy; see `prisma/platform/README.md` |
 | Auth (current) | **bcryptjs** (password hashing), **jsonwebtoken** (JWT on login) | JWT verification middleware **not wired yet** for protected routes |
 | Containerization | Docker + Compose | API runs migrations on start: `prisma migrate deploy` |
 | API contract | OpenAPI 3 � **`swagger.json`** | Must stay in sync with routes for Flutter |
@@ -182,29 +183,26 @@ Structure + HTTP validation cleanup only — **no API contract, database, or bus
 | `npm run build` | TypeScript ? `dist/` |
 | `npm start` | `node dist/index.js` |
 | `npm run dev:db` | `docker compose up -d db` |
-| `postinstall` | `npm run prisma:generate` (both clients) |
-| `npm run prisma:generate` | Both Prisma projects | Organization + platform clients |
-| `npm run prisma:generate:organization` | Organization schema only | |
-| `npm run prisma:generate:platform` | Platform schema only | |
-| `npm run prisma:migrate:organization` | Organization DB | `prisma migrate dev` |
-| `npm run prisma:migrate:platform` | Platform DB | `prisma migrate dev` |
-| `npm run prisma:deploy:organization` | Organization DB | `prisma migrate deploy` (CI/Docker) |
-| `npm run prisma:deploy:platform` | Platform DB | `prisma migrate deploy` (CI/Docker) |
-| `npm run prisma:validate` | Both schemas | No DB connection required for validate |
-| `npm run prisma:seed:platform` | Platform DB only | Idempotent Dan Cafe `organizations` seed (requires `PLATFORM_DATABASE_URL`) |
+| `postinstall` | `npm run prisma:generate` |
+| `npm run prisma:generate` | Prisma client from `prisma/organization/schema.prisma` |
+| `npm run prisma:migrate` | Local dev | `prisma migrate dev` |
+| `npm run prisma:deploy` | CI/Docker/Render | `prisma migrate deploy` before API start |
+| `npm run prisma:validate` | Schema validate | |
+| `npm run prisma:seed` | Roles, tenant identity, Dan Services catalogue, optional ERP admin |
+| `npm run prisma:seed:external` | Seed against Render via SSL external URL |
+| `npm run db:status` | Read-only row counts before migrate | `scripts/checkDatabaseBeforeMigrate.mjs` |
 
 ### 5.2 Environment variables (known from code & Compose)
 
 | Variable | Used by | Purpose |
 |----------|---------|---------|
-| **`ORGANIZATION_DATABASE_URL`** | Organization Prisma, `src/config/db.ts` | **Primary** connection string for org DB (Dan Cafe business data) |
-| **`PLATFORM_DATABASE_URL`** | Platform Prisma | Connection string for platform control-plane DB |
-| `DATABASE_URL` | Legacy fallback | Accepted by org config and `db.ts` if `ORGANIZATION_DATABASE_URL` unset |
+| **`DATABASE_URL`** | Prisma, `src/config/database.ts` | **Single** PostgreSQL connection (Render internal URL in production) |
+| `ORGANIZATION_DATABASE_URL` | Deprecated alias | Optional transition fallback for Prisma/seed scripts |
+| `PLATFORM_API_HOSTNAMES` | `seedTenantIdentity` | Comma-separated API hostnames for `organization_domains` |
 | `JWT_SECRET` | Login | Signing JWTs; required for login to succeed |
 | `PORT` | `src/index.ts` | HTTP port (default `3000`; local dev often `3001`) |
 | `NODE_ENV` | Prisma singleton pattern | e.g. `development` vs `production` |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Docker Compose `db` service | Local Postgres (default DB name `dan_cafe`) |
-| `PLATFORM_DB` | Docker Compose `api` service | Platform database name (default `dan_cafe_platform`) |
 | `DOCKER_API_PORT` | Docker Compose `api` service | Host port mapped to container `3000` |
 | `TRUST_PROXY` | `src/server.ts` | Production reverse-proxy trust (e.g. `1` or `true`) for trusted hostname |
 | `TENANT_RESOLVER_MODE` | `src/tenant/tenantMode.ts` | Optional `slug-header` to allow dev slug override outside strict `development` |
@@ -371,29 +369,15 @@ Lock files: `migration_lock.toml` in each migrations folder (`postgresql`).
 
 ### 7.6 Deployment note
 
-Docker CMD runs **both** deploy commands, then starts the API:
+Docker CMD runs **one** deploy command, then starts the API:
 
-1. `prisma migrate deploy --config prisma/organization/prisma.config.ts`
-2. `prisma migrate deploy --config prisma/platform/prisma.config.ts`
+`npx prisma migrate deploy --config prisma/organization/prisma.config.ts`
 
-Ensure `ORGANIZATION_DATABASE_URL`, `PLATFORM_DATABASE_URL`, and **`dan_cafe_platform` database exists** before container start.
+Set **`DATABASE_URL`** on Render (Internal Database URL). Run **`npm run db:status`** against the target DB before first deploy to confirm whether the instance is empty or already has business rows.
 
-**OPEN � Platform `migrate deploy` (Prisma 7.10.0):** See [�14 Open technical issues](#14-open-technical-issues). Step 2A applied schema with:
+Tenant tables `organizations` / `organization_domains` ship in migration `20261210180000_tenant_identity_tables` (idempotent if legacy platform SQL already ran on the same instance). Seed with **`npm run prisma:seed`** (or `prisma:seed:external` from a laptop) for Dan Cafe org row + API domains + roles.
 
-```bash
-npx prisma db execute --file prisma/platform/migrations/20261004203000_init_platform/migration.sql --config prisma/platform/prisma.config.ts
-```
-
-Then recorded history in `_prisma_migrations` (baseline aligned with migration checksum).
-
-**Step 2E:** Same workaround may be required for `20261004223000_add_organization_domains` when `migrate deploy` does not apply pending SQL (see �14 **PLATFORM-MIGRATE-DEPLOY-001**):
-
-```bash
-npx prisma db execute --file prisma/platform/migrations/20261004223000_add_organization_domains/migration.sql --config prisma/platform/prisma.config.ts
-npx prisma migrate resolve --applied 20261004223000_add_organization_domains --config prisma/platform/prisma.config.ts
-```
-
-If `migrate resolve` does not insert a history row, insert into `_prisma_migrations` with the migration folder checksum (same pattern as Step 2A).
+**Historical note:** Dual-DB platform migrations live under `prisma/platform/` (archived). Do not run platform `migrate deploy` on production.
 
 ---
 

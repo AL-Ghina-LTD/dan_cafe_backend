@@ -1,28 +1,38 @@
 /**
- * Run organization seed (roles + optional bootstrap ADMIN) against Render Postgres
- * from your machine. Uses ORGANIZATION_DATABASE_URL from .env and rewrites the
- * internal host (dpg-xxx-a) to the external SSL host (*.oregon-postgres.render.com).
- *
- * Requires ORGANIZATION_ADMIN_EMAIL / ORGANIZATION_ADMIN_PASSWORD in .env when
- * creating the first admin (idempotent).
+ * Run database seed against Render Postgres from your machine.
+ * Rewrites internal host (dpg-xxx-a) to external SSL (*.oregon-postgres.render.com).
  */
 import { spawnSync } from 'node:child_process';
 import { config } from 'dotenv';
 
 import { externalRenderPostgresUrl } from './renderPostgresExternalUrl.mjs';
+import { resolveRenderDatabaseUrl } from './resolveRenderDatabaseUrl.mjs';
 
 config();
 
-const source = process.env.ORGANIZATION_DATABASE_URL ?? process.env.DATABASE_URL;
-const orgUrl = externalRenderPostgresUrl(source);
+const useRender = process.argv.includes('--render');
+const source = useRender
+  ? resolveRenderDatabaseUrl()
+  : (process.env.DATABASE_URL ?? process.env.ORGANIZATION_DATABASE_URL);
+const dbUrl =
+  source?.includes('dpg-') || source?.includes('render.com')
+    ? source.includes('render.com')
+      ? source
+      : externalRenderPostgresUrl(source)
+    : source;
+
+if (!dbUrl?.trim()) {
+  console.error('Set DATABASE_URL in .env');
+  process.exit(1);
+}
 
 const env = {
   ...process.env,
-  ORGANIZATION_DATABASE_URL: orgUrl,
-  DATABASE_URL: orgUrl,
+  DATABASE_URL: dbUrl,
+  ORGANIZATION_DATABASE_URL: dbUrl,
 };
 
-const result = spawnSync('npm', ['run', 'prisma:seed:organization'], {
+const result = spawnSync('npm', ['run', 'prisma:seed'], {
   env,
   stdio: 'inherit',
   shell: true,

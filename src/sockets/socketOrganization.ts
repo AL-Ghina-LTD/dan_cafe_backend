@@ -4,10 +4,9 @@ type Handshake = Socket['handshake'];
 
 import type { VerifiedOrgAccessToken } from '../modules/auth/jwt/verifyOrgAccessToken';
 import { AuthError } from '../modules/auth/errors';
-import { platformPrisma } from '../config/platformDb';
+import { prisma } from '../config/database';
 import { getTrustedRequestHostname } from '../tenant/hostname';
 import { resolveTenant } from '../tenant/tenantResolver.service';
-import { organizationPrismaRegistry } from '../tenant/tenantRegistry';
 import { isDevelopmentSlugHeaderAllowed } from '../tenant/tenantMode';
 import type { TenantContext } from '../tenant/types';
 import { TenantResolutionError } from '../tenant/errors';
@@ -43,10 +42,7 @@ export async function resolveSocketTenant(handshake: Handshake): Promise<TenantC
         developmentSlugHeader,
         allowDevelopmentSlugHeader,
       },
-      {
-        platformPrisma,
-        registry: organizationPrismaRegistry,
-      },
+      { prisma },
     );
   } catch (error) {
     if (error instanceof TenantResolutionError) {

@@ -1,9 +1,8 @@
 import type { Server } from 'node:http';
 
-import { disconnectPlatformPrisma } from './config/platformDb';
+import { disconnectPrisma } from './config/database';
 import { stopNotificationOutboxWorker } from './modules/notifications/notificationOutboxWorker';
 import { closeSocketIo } from './sockets';
-import { organizationPrismaRegistry } from './tenant/tenantRegistry';
 
 let shuttingDown = false;
 
@@ -25,8 +24,7 @@ export function registerGracefulShutdown(server: Server): void {
 
       server.close(async () => {
         try {
-          await organizationPrismaRegistry.disconnectAll();
-          await disconnectPlatformPrisma();
+          await disconnectPrisma();
           console.log('Database connections closed');
           process.exit(0);
         } catch (error) {

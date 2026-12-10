@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
 
-import { platformPrisma } from '../../config/platformDb';
-import { organizationPrismaRegistry } from '../../tenant/tenantRegistry';
+import { prisma } from '../../config/database';
 import type { FcmMessagingPort } from './fcmMessaging.port';
 import {
   claimNotificationOutboxBatch,
@@ -45,24 +44,18 @@ function workerEnabled(): boolean {
   return raw === '1' || raw.toLowerCase() === 'true';
 }
 
-async function listOrganizationPrismaClients(): Promise<
+async function listActiveOrganizations(): Promise<
   Array<{ organizationId: string; prisma: OrganizationPrismaClient }>
 > {
-  const organizations = await platformPrisma.organization.findMany({
+  const organizations = await prisma.organization.findMany({
     where: { deletedAt: null },
-    select: { id: true, slug: true },
+    select: { id: true },
   });
 
-  const clients: Array<{ organizationId: string; prisma: OrganizationPrismaClient }> = [];
-  for (const org of organizations) {
-    try {
-      const prisma = await organizationPrismaRegistry.getClient(org.id, org.slug);
-      clients.push({ organizationId: org.id, prisma });
-    } catch (error) {
-      console.warn(`Notification worker skipped org ${org.slug}:`, error);
-    }
-  }
-  return clients;
+  return organizations.map((org) => ({
+    organizationId: org.id,
+    prisma,
+  }));
 }
 
 async function runWorkerTick(
@@ -107,11 +100,11 @@ async function runWorkerTick(
 }
 
 async function tickAllOrganizations(messaging?: FcmMessagingPort): Promise<void> {
-  const clients = await listOrganizationPrismaClients();
+  const clients = await listActiveOrganizations();
   const workerId = workers.get('global')?.workerId ?? `notification-worker-${randomUUID()}`;
   await Promise.all(
-    clients.map(({ organizationId, prisma }) =>
-      runWorkerTick(organizationId, prisma, workerId, messaging),
+    clients.map(({ organizationId, prisma: orgPrisma }) =>
+      runWorkerTick(organizationId, orgPrisma, workerId, messaging),
     ),
   );
 }
@@ -157,7 +150,7 @@ export function stopNotificationOutboxWorker(): void {
   workers.delete('global');
 }
 
-/** Test and single-tenant hook: run worker against an organization Prisma client. */
+/** Test hook: run worker against an organization Prisma client. */
 export async function runNotificationOutboxWorkerOnce(input: {
   organizationPrisma: OrganizationPrismaClient;
   organizationId?: string;

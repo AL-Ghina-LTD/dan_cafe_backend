@@ -1,4 +1,4 @@
-// Organization database schema (per-tenant business data; Dan Cafe is the first org DB)
+// Dan Cafe PostgreSQL schema (single database)
 
 generator client {
   provider = "prisma-client-js"
@@ -1049,4 +1049,55 @@ model DanServiceEnquiryIdempotencyKey {
 
   @@unique([customerUserId, idempotencyKey])
   @@map("dan_service_enquiry_idempotency_keys")
+}
+
+// --- Tenant identity (API hostname + JWT organizationId); single-tenant Dan Cafe ---
+
+enum OrganizationDomainPurpose {
+  API
+  ADMIN
+  BRANCH
+}
+
+enum OrganizationDomainStatus {
+  ACTIVE
+  DISABLED
+}
+
+model Organization {
+  id                  String    @id @default(uuid()) @db.Uuid
+  slug                String    @unique @db.VarChar(64)
+  legalName           String    @map("legal_name") @db.VarChar(255)
+  displayName         String    @map("display_name") @db.VarChar(255)
+  defaultLocale       String    @map("default_locale") @db.VarChar(10)
+  defaultTimezone     String    @map("default_timezone") @db.VarChar(64)
+  defaultCurrencyCode String    @map("default_currency_code") @db.Char(3)
+  status              String    @db.VarChar(32)
+  contactEmail        String?   @map("contact_email") @db.VarChar(255)
+  logoUrl             String?   @map("logo_url")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  domains OrganizationDomain[]
+
+  @@index([status])
+  @@map("organizations")
+}
+
+model OrganizationDomain {
+  id             String                     @id @default(uuid()) @db.Uuid
+  organizationId String                     @map("organization_id") @db.Uuid
+  hostname       String                     @unique @db.VarChar(255)
+  isPrimary      Boolean                    @default(false) @map("is_primary")
+  purpose        OrganizationDomainPurpose
+  status         OrganizationDomainStatus   @default(DISABLED)
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([hostname, status])
+  @@map("organization_domains")
 }

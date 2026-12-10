@@ -9,6 +9,6 @@ export interface TenantContext {
   resolutionSource: TenantResolutionSource;
   /** Trusted hostname when resolution used API domain lookup. */
   hostname?: string;
-  /** Org-scoped Prisma — must match resolved tenant only (future JWT binding). */
+  /** Application database client (single PostgreSQL instance). */
   organizationPrisma: OrganizationPrismaClient;
 }

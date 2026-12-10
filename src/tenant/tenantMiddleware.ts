@@ -1,10 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 
-import { platformPrisma } from '../config/platformDb';
+import { prisma } from '../config/database';
 import { ORGANIZATION_SLUG_HEADER } from './constants';
 import { TenantResolutionError } from './errors';
 import { getTrustedRequestHostname } from './hostname';
-import { organizationPrismaRegistry } from './tenantRegistry';
 import { resolveTenant } from './tenantResolver.service';
 import { isDevelopmentSlugHeaderAllowed } from './tenantMode';
 
@@ -66,10 +65,7 @@ export async function tenantResolverMiddleware(
         developmentSlugHeader,
         allowDevelopmentSlugHeader,
       },
-      {
-        platformPrisma,
-        registry: organizationPrismaRegistry,
-      },
+      { prisma },
     );
 
     next();

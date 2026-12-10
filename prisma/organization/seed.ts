@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 
 import { seedDanServicesCatalogue } from '../../src/modules/danServices/catalogue/seedCatalogue';
 import { seedBootstrapOrganizationAdmin } from './seedBootstrapAdmin';
+import { seedTenantIdentity } from './seedTenantIdentity';
 
 /** Organization role keys (AUTH-2) ù idempotent seed on `roles.key`. */
 export const ORGANIZATION_ROLE_KEYS = [
@@ -43,12 +44,9 @@ const ROLE_SEED: Record<
   },
 };
 
-const connectionString =
-  process.env.ORGANIZATION_DATABASE_URL ?? process.env.DATABASE_URL;
+const connectionString = process.env.DATABASE_URL ?? process.env.ORGANIZATION_DATABASE_URL;
 if (!connectionString) {
-  throw new Error(
-    'ORGANIZATION_DATABASE_URL or DATABASE_URL must be set to seed the organization database',
-  );
+  throw new Error('DATABASE_URL must be set to seed the database');
 }
 
 const pool = new Pool({ connectionString });
@@ -118,6 +116,8 @@ async function seedDevelopmentBranchesIfEnabled(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  await seedTenantIdentity(prisma);
+
   for (const key of ORGANIZATION_ROLE_KEYS) {
     const meta = ROLE_SEED[key];
     const role = await prisma.role.upsert({
