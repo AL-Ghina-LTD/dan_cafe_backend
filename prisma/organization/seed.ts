@@ -6,6 +6,7 @@ import { Pool } from 'pg';
 
 import { seedDanServicesCatalogue } from '../../src/modules/danServices/catalogue/seedCatalogue';
 import { seedBootstrapOrganizationAdmin } from './seedBootstrapAdmin';
+import { seedDevelopmentMenuIfEnabled } from './seedDevelopmentMenu';
 import { seedTenantIdentity } from './seedTenantIdentity';
 
 /** Organization role keys (AUTH-2) ù idempotent seed on `roles.key`. */
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
   }
 
   await seedDevelopmentBranchesIfEnabled();
+  await seedDevelopmentMenuIfEnabled(prisma);
   await seedDanServicesCatalogue(prisma);
   await seedBootstrapOrganizationAdmin(prisma);
 }
