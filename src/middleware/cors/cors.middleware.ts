@@ -8,9 +8,10 @@ const DEFAULT_ALLOWED_HEADERS = [
   'ngrok-skip-browser-warning',
 ] as const;
 
-/** Always permitted browser origins (ERP on Firebase + local Vite). */
+/** Always permitted browser origins (ERP hosts + local Vite). */
 const BUILT_IN_ALLOWED_ORIGINS = [
   'https://dane-cafe.web.app',
+  'https://erp.dancafe.cloud',
   'http://localhost:5173',
 ] as const;
 

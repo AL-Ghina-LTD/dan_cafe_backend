@@ -17,6 +17,7 @@ describe('createCorsOptions', () => {
     const options = createCorsOptions();
     assert.deepEqual(options.origin, [
       'https://dane-cafe.web.app',
+      'https://erp.dancafe.cloud',
       'http://localhost:5173',
       'https://app.example.com',
     ]);
@@ -66,6 +67,7 @@ describe('createCorsOptions', () => {
     const options = createCorsOptions();
     assert.deepEqual(options.origin, [
       'https://dane-cafe.web.app',
+      'https://erp.dancafe.cloud',
       'http://localhost:5173',
     ]);
   });
