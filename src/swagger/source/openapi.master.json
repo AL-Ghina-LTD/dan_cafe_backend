@@ -126,6 +126,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "SMS language. Arabic is used when missing or unsupported.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ar"
           }
         ],
         "requestBody": {
@@ -1385,6 +1395,160 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProductDetailSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/products/import/validate": {
+      "post": {
+        "tags": [
+          "AdminProducts"
+        ],
+        "operationId": "validateAdminProductImport",
+        "summary": "Check a bulk product import without saving (ADMIN only)",
+        "description": "Returns a report for every row. Categories match by id, code, or name; unknown categories are never created.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductImportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Import report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportValidateSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ADMIN role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/products/import": {
+      "post": {
+        "tags": [
+          "AdminProducts"
+        ],
+        "operationId": "importAdminProducts",
+        "summary": "Create products in bulk, all or nothing (ADMIN only)",
+        "description": "Repeats every check and creates all products in one transaction. Existing products are never changed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductImportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "All products created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "At least one row has a problem; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A product code was added at the same time; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ADMIN role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
                 }
               }
             }
@@ -8184,6 +8348,265 @@
           },
           "data": {
             "$ref": "#/components/schemas/ProductDetailData"
+          }
+        }
+      },
+      "ProductImportRow": {
+        "type": "object",
+        "required": [
+          "rowNumber"
+        ],
+        "properties": {
+          "rowNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "category": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": "string"
+          },
+          "descriptionAr": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductImportBody": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/ProductImportRow"
+            }
+          }
+        }
+      },
+      "ProductImportReport": {
+        "type": "object",
+        "required": [
+          "canImport",
+          "summary",
+          "unmatchedCategories",
+          "rows"
+        ],
+        "properties": {
+          "canImport": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "object",
+            "required": [
+              "total",
+              "valid",
+              "invalid",
+              "duplicate"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "valid": {
+                "type": "integer"
+              },
+              "invalid": {
+                "type": "integer"
+              },
+              "duplicate": {
+                "type": "integer"
+              }
+            }
+          },
+          "unmatchedCategories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "reason",
+                "rowNumbers"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "NOT_FOUND",
+                    "INACTIVE",
+                    "AMBIGUOUS"
+                  ]
+                },
+                "rowNumbers": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "rowNumber",
+                "status",
+                "issues"
+              ],
+              "properties": {
+                "rowNumber": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "valid",
+                    "invalid",
+                    "duplicate"
+                  ]
+                },
+                "issues": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "field",
+                      "message"
+                    ],
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "enum": [
+                          "category",
+                          "code",
+                          "nameEn",
+                          "nameAr",
+                          "price",
+                          "sortOrder",
+                          "descriptionEn",
+                          "descriptionAr",
+                          "imageUrl",
+                          "isActive"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProductImportValidateSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "report"
+            ],
+            "properties": {
+              "report": {
+                "$ref": "#/components/schemas/ProductImportReport"
+              }
+            }
+          }
+        }
+      },
+      "ProductImportSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "importedCount"
+            ],
+            "properties": {
+              "importedCount": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "ProductImportErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "example": "PRODUCT_IMPORT_INVALID"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "report"
+            ],
+            "properties": {
+              "report": {
+                "$ref": "#/components/schemas/ProductImportReport"
+              }
+            }
           }
         }
       },

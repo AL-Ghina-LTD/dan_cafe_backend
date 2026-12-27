@@ -12,7 +12,7 @@ import { Prisma } from '@prisma/client-organization';
 import { AuthError } from '../errors';
 import { signOrgAccessToken } from '../jwt/signOrgAccessToken';
 import { verifyOtpCode } from '../otp/hash';
-import { normalizePhoneToE164 } from '../phone/normalizePhone';
+import { normalizeCustomerPhone } from '../phone/customerPhone';
 import { resolveDefaultPhoneRegion } from '../phone/phoneRegion';
 import { generateRefreshTokenPair } from '../refresh/generateRefreshToken';
 import { getRefreshTokenTtlMs } from '../refresh/refreshToken.config';
@@ -100,7 +100,7 @@ function optionalPhoneMatch(
     throw new AuthError('VALIDATION_ERROR', 400, 'phone must be a string');
   }
   const defaultRegion = resolveDefaultPhoneRegion(organizationSlug);
-  const normalized = normalizePhoneToE164(phoneRaw, defaultRegion);
+  const normalized = normalizeCustomerPhone(phoneRaw, defaultRegion);
   if (!normalized || normalized !== challengePhoneE164) {
     throw new AuthError(
       'AUTH_PHONE_MISMATCH',
@@ -333,7 +333,8 @@ export async function verifyCustomerOtp(
           lastAttemptAt: now,
         },
       });
-      throw new AuthError('AUTH_OTP_INVALID', 401, 'Invalid verification code');
+      // Return instead of throwing: a throw would roll back the attempt count.
+      return null;
     }
 
     await tx.otpChallenge.update({
@@ -361,6 +362,10 @@ export async function verifyCustomerOtp(
 
     return { user, flow, roles };
   });
+
+  if (!txResult) {
+    throw new AuthError('AUTH_OTP_INVALID', 401, 'Invalid verification code');
+  }
 
   const { accessToken, accessTokenExpiresIn } = signOrgAccessToken({
     userId: txResult.user.id,

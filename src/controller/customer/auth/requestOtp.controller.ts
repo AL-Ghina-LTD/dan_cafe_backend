@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 
 import { requestCustomerOtp } from '../../../modules/auth/customer/requestOtp.service';
+import { resolveOtpLocale } from '../../../modules/auth/otp/otpLocale';
 import { sendControllerError } from '../../../middleware/error/controllerError';
 
 function readClientIp(req: Request): string | null {
@@ -28,6 +29,7 @@ export async function postCustomerOtpRequest(
       phoneRaw: (req.body as { phone: string }).phone,
       ipAddress: readClientIp(req),
       userAgent: req.headers['user-agent'] ?? null,
+      locale: resolveOtpLocale(req),
     });
 
     res.status(200).json({

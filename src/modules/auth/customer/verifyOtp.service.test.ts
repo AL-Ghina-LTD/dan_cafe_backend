@@ -213,7 +213,14 @@ function createVerifyMockPrisma(initial?: Partial<ChallengeRow>): {
   const prisma = {
     $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => {
       store.transactionCalls += 1;
-      return fn(tx);
+      const { transactionCalls, ...snapshot } = structuredClone(store);
+      try {
+        return await fn(tx);
+      } catch (error) {
+        // Roll back like PostgreSQL, so writes made before a throw are lost.
+        Object.assign(store, snapshot);
+        throw error;
+      }
     },
   } as unknown as OrganizationPrismaClient;
 
@@ -337,6 +344,33 @@ describe('verifyCustomerOtp', () => {
     assert.equal(store.challenge.attempt_count, 1);
     assert.equal(store.challenge.consumed_at, null);
     assert.equal(store.users.length, 0);
+  });
+
+  it('locks the challenge after five wrong codes, even for the correct code', async () => {
+    const { prisma, store } = createVerifyMockPrisma();
+    const attempt = (otpRaw: string) =>
+      verifyCustomerOtp({ ...baseInput, otpRaw, organizationPrisma: prisma });
+    const hasCode = (code: string) => (error: unknown) =>
+      error instanceof AuthError && error.code === code;
+
+    for (let i = 0; i < 5; i += 1) {
+      await assert.rejects(() => attempt('000000'), hasCode('AUTH_OTP_INVALID'));
+    }
+    assert.equal(store.challenge.attempt_count, 5);
+    await assert.rejects(() => attempt('123456'), hasCode('AUTH_OTP_MAX_ATTEMPTS'));
+    assert.equal(store.refreshCreates.length, 0);
+  });
+
+  it('verifies a Pakistan customer', async () => {
+    process.env.OTP_ALLOWED_COUNTRIES = 'SA,PK';
+    const { prisma } = createVerifyMockPrisma({ phone_e164: '+923001234567' });
+    const result = await verifyCustomerOtp({
+      ...baseInput,
+      phoneRaw: '923001234567',
+      organizationPrisma: prisma,
+    });
+    assert.equal(result.flow, 'registration');
+    assert.equal(result.user.phoneE164, '+923001234567');
   });
 
   it('rejects when max attempts already reached', async () => {

@@ -64,6 +64,8 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/admin/categories/{id}/status': ['erp'],
 
   '/api/admin/products': ['erp'],
+  '/api/admin/products/import': ['erp'],
+  '/api/admin/products/import/validate': ['erp'],
   '/api/admin/products/{id}': ['erp'],
   '/api/admin/products/{id}/status': ['erp'],
 
