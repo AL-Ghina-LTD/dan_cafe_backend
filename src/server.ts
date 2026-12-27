@@ -43,6 +43,8 @@ if (process.env.NODE_ENV === 'production') {
   }
 }
 
+// Bulk import files exceed the default 100 KB body limit.
+app.use('/api/admin/products/import', express.json({ limit: '2mb' }));
 app.use(express.json());
 mountSwaggerUi(app);
 app.use(tenantResolverMiddleware);

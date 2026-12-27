@@ -1,6 +1,10 @@
 import { Router } from 'express';
 
 import {
+  postAdminProductImport,
+  postAdminProductImportValidate,
+} from '../../controller/admin/menu/products/adminProductImport.controller';
+import {
   getAdminProductByIdHandler,
   getAdminProducts,
   patchAdminProductStatus,
@@ -18,6 +22,7 @@ import {
   productListQuerySchema,
   updateProductBodySchema,
 } from '../../schema/menu/product.schema';
+import { productImportBodySchema } from '../../schema/menu/productImport.schema';
 import { isActivePatchBodySchema } from '../../schema/menu/shared.schema';
 
 const router = Router();
@@ -37,6 +42,20 @@ router.post(
   requireOrganizationAdminMiddleware,
   validateRequest('menu', { body: createProductBodySchema }),
   postAdminProduct,
+);
+router.post(
+  '/import/validate',
+  orgAccessJwtMiddleware,
+  requireOrganizationAdminMiddleware,
+  validateRequest('menu', { body: productImportBodySchema }),
+  postAdminProductImportValidate,
+);
+router.post(
+  '/import',
+  orgAccessJwtMiddleware,
+  requireOrganizationAdminMiddleware,
+  validateRequest('menu', { body: productImportBodySchema }),
+  postAdminProductImport,
 );
 router.patch(
   '/:id/status',

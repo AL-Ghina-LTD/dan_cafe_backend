@@ -69,6 +69,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "SMS language. Arabic is used when missing or unsupported.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ar"
           }
         ],
         "requestBody": {

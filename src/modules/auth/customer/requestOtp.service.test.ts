@@ -7,6 +7,8 @@ import { AuthError } from '../errors';
 import { hashOtpCode } from '../otp/hash';
 import { NoopSmsProvider } from '../sms/noopSmsProvider';
 import { ProductionSmsProviderGate } from '../sms/productionSmsProviderGate';
+import { SmsProviderUnavailableError, type SendOtpParams } from '../sms/SmsProvider';
+import { TAQNYAT_TOKEN_ENV } from '../sms/smsConfig';
 import { requestCustomerOtp } from './requestOtp.service';
 
 const PEPPER = 'test-pepper-min-16-chars!!';
@@ -18,6 +20,12 @@ type OtpChallengeMock = {
   create: (args: unknown) => Promise<{ id: string }>;
   update: (args: unknown) => Promise<unknown>;
 };
+
+/** Interactive transactions run against the same mock client. */
+function withTransaction<T extends object>(models: T) {
+  const tx = { ...models, $executeRaw: async () => 1 };
+  return { ...tx, $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx) };
+}
 
 function createMockPrisma(overrides?: Partial<OtpChallengeMock>): OrganizationPrismaClient {
   const store: {
@@ -42,7 +50,7 @@ function createMockPrisma(overrides?: Partial<OtpChallengeMock>): OrganizationPr
   };
 
   const client = {
-    otpChallenge,
+    ...withTransaction({ otpChallenge }),
     _store: store,
   } as unknown as OrganizationPrismaClient & { _store: typeof store };
 
@@ -58,6 +66,7 @@ describe('requestCustomerOtp', () => {
     process.env.NODE_ENV = 'test';
     process.env.OTP_DEV_MODE = 'true';
     delete process.env.SMS_PROVIDER;
+    delete process.env.OTP_ALLOWED_COUNTRIES;
   });
 
   afterEach(() => {
@@ -282,7 +291,7 @@ describe('requestCustomerOtp', () => {
   it('uses the provided organization Prisma client (tenant-scoped)', async () => {
     let createInvoked = false;
     const base = createMockPrisma();
-    const wrapped = {
+    const wrapped = withTransaction({
       otpChallenge: {
         ...(base as unknown as { otpChallenge: OtpChallengeMock }).otpChallenge,
         create: async (args: unknown) => {
@@ -290,7 +299,7 @@ describe('requestCustomerOtp', () => {
           return { id: 'id-2' };
         },
       },
-    } as unknown as OrganizationPrismaClient;
+    }) as unknown as OrganizationPrismaClient;
 
     await requestCustomerOtp({
       organizationPrisma: wrapped,
@@ -338,5 +347,155 @@ describe('requestCustomerOtp', () => {
     );
 
     assert.equal(createCalled, false);
+  });
+
+  describe('with Taqnyat selected', () => {
+    const baseInput = {
+      organizationSlug: 'dan-cafe',
+      phoneRaw: '923001234567',
+      ipAddress: '198.51.100.7',
+      userAgent: null,
+    };
+
+    beforeEach(() => {
+      process.env.NODE_ENV = 'development';
+      process.env.OTP_DEV_MODE = 'true';
+      process.env.SMS_PROVIDER = 'taqnyat';
+      process.env[TAQNYAT_TOKEN_ENV] = 'fake-token';
+      process.env.OTP_ALLOWED_COUNTRIES = 'SA,PK';
+    });
+
+    it('sends the stored code once and never returns devOtp', async (t) => {
+      const logs = t.mock.method(console, 'log', () => undefined);
+      const updates: unknown[] = [];
+      const prisma = createMockPrisma({ update: async (args) => updates.push(args) });
+      const sent: SendOtpParams[] = [];
+
+      const result = await requestCustomerOtp({
+        ...baseInput,
+        organizationPrisma: prisma,
+        smsProvider: {
+          sendOtp: async (params) => {
+            sent.push(params);
+            return { providerMessageId: '5452899970' };
+          },
+        },
+      });
+
+      assert.deepEqual(result, {
+        challengeId: 'challenge-uuid-1',
+        expiresIn: 300,
+        retryAfter: 60,
+      });
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0]!.phoneE164, '+923001234567');
+      assert.match(sent[0]!.otpCode, /^\d{6}$/);
+      const created = (
+        prisma as unknown as { _store: { createCalls: Array<{ data: { codeHash: string } }> } }
+      )._store.createCalls;
+      assert.equal(created[0]!.data.codeHash, hashOtpCode(sent[0]!.otpCode));
+      assert.deepEqual(updates, [
+        { where: { id: 'challenge-uuid-1' }, data: { providerMessageId: '5452899970' } },
+      ]);
+      const logged = JSON.stringify(logs.mock.calls.map((call) => call.arguments));
+      assert.ok(!logged.includes(sent[0]!.otpCode));
+      assert.ok(!logged.includes('923001234567'));
+    });
+
+    it('returns 503, invalidates the code, and logs the reason when delivery fails', async (t) => {
+      const errors = t.mock.method(console, 'error', () => undefined);
+      const updates: Array<{ data: { consumedAt?: Date } }> = [];
+      let otpCode = '';
+
+      await assert.rejects(
+        () =>
+          requestCustomerOtp({
+            ...baseInput,
+            organizationPrisma: createMockPrisma({
+              update: async (args) => updates.push(args as (typeof updates)[number]),
+            }),
+            smsProvider: {
+              sendOtp: async (params) => {
+                otpCode = params.otpCode;
+                throw new SmsProviderUnavailableError('failed', {
+                  reason: 'INSUFFICIENT_BALANCE',
+                  httpStatus: 400,
+                });
+              },
+            },
+          }),
+        (error: unknown) => {
+          assert.ok(error instanceof AuthError);
+          assert.equal(error.code, 'AUTH_SMS_UNAVAILABLE');
+          assert.equal(error.statusCode, 503);
+          return true;
+        },
+      );
+
+      assert.equal(updates.length, 1);
+      assert.ok(updates[0]!.data.consumedAt);
+      const logged = JSON.stringify(errors.mock.calls.map((call) => call.arguments));
+      assert.match(logged, /INSUFFICIENT_BALANCE/);
+      assert.ok(!logged.includes(otpCode));
+    });
+
+    it('keeps the code valid when saving the message id fails', async (t) => {
+      t.mock.method(console, 'log', () => undefined);
+      t.mock.method(console, 'error', () => undefined);
+      let updateCalls = 0;
+      const result = await requestCustomerOtp({
+        ...baseInput,
+        organizationPrisma: createMockPrisma({
+          update: async () => {
+            updateCalls += 1;
+            throw new Error('db down');
+          },
+        }),
+        smsProvider: { sendOtp: async () => ({ providerMessageId: '1' }) },
+      });
+      assert.equal(result.challengeId, 'challenge-uuid-1');
+      assert.equal(updateCalls, 1);
+    });
+
+    it('does not send when the phone is inside the resend cooldown', async () => {
+      let sends = 0;
+      const now = new Date();
+      await assert.rejects(
+        () =>
+          requestCustomerOtp({
+            ...baseInput,
+            now,
+            organizationPrisma: createMockPrisma({ findFirst: async () => ({ createdAt: now }) }),
+            smsProvider: {
+              sendOtp: async () => {
+                sends += 1;
+                return {};
+              },
+            },
+          }),
+        (error: unknown) => error instanceof AuthError && error.code === 'AUTH_OTP_RESEND_TOO_SOON',
+      );
+      assert.equal(sends, 0);
+    });
+
+    it('returns 503 before creating a challenge when the token is missing', async (t) => {
+      t.mock.method(console, 'error', () => undefined);
+      delete process.env[TAQNYAT_TOKEN_ENV];
+      const prisma = createMockPrisma();
+      await assert.rejects(
+        () => requestCustomerOtp({ ...baseInput, organizationPrisma: prisma }),
+        (error: unknown) => error instanceof AuthError && error.code === 'AUTH_SMS_UNAVAILABLE',
+      );
+      const store = (prisma as unknown as { _store: { createCalls: unknown[] } })._store;
+      assert.equal(store.createCalls.length, 0);
+    });
+
+    it('rejects a country outside OTP_ALLOWED_COUNTRIES as an invalid phone', async () => {
+      process.env.OTP_ALLOWED_COUNTRIES = 'SA';
+      await assert.rejects(
+        () => requestCustomerOtp({ ...baseInput, organizationPrisma: createMockPrisma() }),
+        (error: unknown) => error instanceof AuthError && error.code === 'AUTH_INVALID_PHONE',
+      );
+    });
   });
 });

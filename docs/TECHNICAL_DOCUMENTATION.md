@@ -2465,6 +2465,7 @@ Implement V1 using **`otp_challenges`** timestamps + `ip_address` (Postgres); Re
 interface SmsProvider {
   sendOtp(params: {
     phoneE164: string;
+    otpCode: string;
     organizationSlug: string;
     locale?: string;
   }): Promise<{ providerMessageId?: string }>;
@@ -2945,7 +2946,19 @@ Update **�8 Current APIs** when API #1 is implemented (not in this planning ta
 | Errors | `src/auth/errors.ts` |
 | Tests | `src/auth/customer/requestOtp.service.test.ts` |
 
-**Env (see `.env.example`):** `OTP_PEPPER` (required, min 16), `OTP_DEV_MODE`, `DEFAULT_PHONE_REGION`, optional limit overrides, `SMS_PROVIDER` (production).
+**Env (see `.env.example`):** `OTP_PEPPER` (required, min 16), `OTP_DEV_MODE`, `DEFAULT_PHONE_REGION`, optional limit overrides, `OTP_ALLOWED_COUNTRIES`, `SMS_PROVIDER`, `dan_cafe_otp_Service_token`, `TAQNYAT_SENDER`, `TAQNYAT_USE_TEMPLATES`, `TAQNYAT_OTP_TEMPLATE_AR`, `TAQNYAT_OTP_TEMPLATE_EN`, `TAQNYAT_OTP_TEMPLATE_VARIABLE`.
+
+**Taqnyat SMS (`src/modules/auth/sms/taqnyatSmsProvider.ts`):**
+
+- `SMS_PROVIDER=taqnyat` sends the backend-generated OTP through `POST https://api.taqnyat.sa/v1/messages`. It also turns `devOtp` off, whatever `OTP_DEV_MODE` says.
+- With `SMS_PROVIDER` unset or `none`, `OTP_DEV_MODE=true` keeps returning `devOtp` outside production and sends no SMS.
+- The optional `Accept-Language` request header selects the SMS language: `ar` or `en`, including regional forms such as `en-US`. Arabic is used when it is missing or unsupported. A resend uses the language of that request.
+- The client-approved wording is in `src/modules/auth/sms/otpMessageTemplates.ts`. By default it is sent as plain message text.
+- `TAQNYAT_USE_TEMPLATES=true` sends the template registered with Taqnyat by name, with the OTP as its variable. Enable it only when both templates are active for `TAQNYAT_SENDER`. All three `TAQNYAT_OTP_TEMPLATE_*` settings are then required; if one is missing, requests return `AUTH_SMS_UNAVAILABLE`. Template errors are logged with reason `TEMPLATE_REJECTED`, and plain text is never sent as a fallback.
+- `OTP_ALLOWED_COUNTRIES` (for example `SA,PK`) limits OTP requests by country. Unset means no country restriction. Other countries get `AUTH_INVALID_PHONE`.
+- Every delivery failure returns `AUTH_SMS_UNAVAILABLE` (503) and invalidates the code. The cause is logged as `otp_sms_failed` with a `reason`; codes, tokens, and phone numbers are not logged.
+- Requests are never retried automatically, and a per-phone PostgreSQL advisory lock stops parallel requests from sending duplicate SMS.
+- Failed verify attempts are committed before the error is returned, so the 5-attempt limit is enforced.
 
 **Error codes (API #1):** `VALIDATION_ERROR` (400), `AUTH_INVALID_PHONE` (400), `AUTH_OTP_RESEND_TOO_SOON` (429), `AUTH_OTP_RATE_LIMITED` (429), `AUTH_SMS_UNAVAILABLE` (503), `AUTH_TENANT_REQUIRED` (500), `INTERNAL_ERROR` (500).
 
