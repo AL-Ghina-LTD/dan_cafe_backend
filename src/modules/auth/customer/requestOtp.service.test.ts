@@ -5,13 +5,12 @@ import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-or
 
 import { AuthError } from '../errors';
 import { hashOtpCode } from '../otp/hash';
-import { NoopSmsProvider } from '../sms/noopSmsProvider';
-import { ProductionSmsProviderGate } from '../sms/productionSmsProviderGate';
 import { SmsProviderUnavailableError, type SendOtpParams } from '../sms/SmsProvider';
 import { TAQNYAT_TOKEN_ENV } from '../sms/smsConfig';
 import { requestCustomerOtp } from './requestOtp.service';
 
 const PEPPER = 'test-pepper-min-16-chars!!';
+const noSms = { sendOtp: async () => ({}) };
 
 type OtpChallengeMock = {
   findFirst: (args: unknown) => Promise<{ createdAt: Date } | null>;
@@ -23,7 +22,11 @@ type OtpChallengeMock = {
 
 /** Interactive transactions run against the same mock client. */
 function withTransaction<T extends object>(models: T) {
-  const tx = { ...models, $executeRaw: async () => 1 };
+  const tx = {
+    developerOtpEntry: { findUnique: async () => null },
+    ...models,
+    $executeRaw: async () => 1,
+  };
   return { ...tx, $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx) };
 }
 
@@ -64,8 +67,8 @@ describe('requestCustomerOtp', () => {
     process.env = { ...envBackup };
     process.env.OTP_PEPPER = PEPPER;
     process.env.NODE_ENV = 'test';
-    process.env.OTP_DEV_MODE = 'true';
-    delete process.env.SMS_PROVIDER;
+    process.env.SMS_PROVIDER = 'taqnyat';
+    process.env[TAQNYAT_TOKEN_ENV] = 'fake-token';
     delete process.env.OTP_ALLOWED_COUNTRIES;
   });
 
@@ -73,11 +76,13 @@ describe('requestCustomerOtp', () => {
     process.env = envBackup;
   });
 
-  it('creates OTP row with hash only and returns devOtp when dev gate is on', async () => {
+  it('stores only a hash and never returns the code, even with the removed OTP_DEV_MODE', async () => {
+    process.env.OTP_DEV_MODE = 'true';
     const prisma = createMockPrisma();
     const client = prisma as OrganizationPrismaClient & {
       _store: { createCalls: Array<{ data: Record<string, unknown> }> };
     };
+    let sentCode = '';
 
     const result = await requestCustomerOtp({
       organizationPrisma: prisma,
@@ -85,74 +90,43 @@ describe('requestCustomerOtp', () => {
       phoneRaw: '+966501234567',
       ipAddress: '203.0.113.10',
       userAgent: 'test-agent',
-      smsProvider: new NoopSmsProvider(),
+      smsProvider: {
+        sendOtp: async (params) => {
+          sentCode = params.otpCode;
+          return {};
+        },
+      },
       now: new Date('2026-10-05T00:00:00.000Z'),
     });
 
-    assert.equal(result.challengeId, 'challenge-uuid-1');
-    assert.equal(result.expiresIn, 300);
-    assert.equal(result.retryAfter, 60);
-    assert.ok(result.devOtp);
-    assert.match(result.devOtp!, /^\d{6}$/);
-
+    assert.deepEqual(result, { challengeId: 'challenge-uuid-1', expiresIn: 300, retryAfter: 60 });
     const created = client._store.createCalls[0]?.data;
     assert.ok(created);
     assert.equal(created.phoneE164, '+966501234567');
-    const hash = created.codeHash as string;
-    assert.ok(hash);
-    assert.notEqual(hash, result.devOtp);
-    assert.equal(hash, hashOtpCode(result.devOtp!));
+    assert.equal(created.codeHash, hashOtpCode(sentCode));
     assert.equal(created.purpose, 'LOGIN');
     assert.equal(created.maxAttempts, 5);
+    assert.equal(created.developerEntryId, undefined);
   });
 
-  it('does not return devOtp when NODE_ENV is production', async () => {
-    process.env.NODE_ENV = 'production';
+  it('does not fall back to a code without SMS when no provider is configured', async (t) => {
+    t.mock.method(console, 'error', () => undefined);
+    delete process.env.SMS_PROVIDER;
     process.env.OTP_DEV_MODE = 'true';
-
-    const prisma = createMockPrisma();
-
-    await assert.rejects(
-      () =>
-        requestCustomerOtp({
-          organizationPrisma: prisma,
-          organizationSlug: 'dan-cafe',
-          phoneRaw: '+966501234567',
-          ipAddress: '203.0.113.10',
-          userAgent: null,
-          smsProvider: new ProductionSmsProviderGate(),
-        }),
-      (error: unknown) => {
-        assert.ok(error instanceof AuthError);
-        assert.equal(error.code, 'AUTH_SMS_UNAVAILABLE');
-        assert.equal(error.statusCode, 503);
-        return true;
-      },
-    );
-  });
-
-  it('returns devOtp only when OTP_DEV_MODE is true (non-production)', async () => {
-    process.env.NODE_ENV = 'development';
-    process.env.OTP_DEV_MODE = 'false';
-
-    const prisma = createMockPrisma();
-
-    await assert.rejects(
-      () =>
-        requestCustomerOtp({
-          organizationPrisma: prisma,
-          organizationSlug: 'dan-cafe',
-          phoneRaw: '+966501234567',
-          ipAddress: '203.0.113.1',
-          userAgent: null,
-          smsProvider: new ProductionSmsProviderGate(),
-        }),
-      (error: unknown) => {
-        assert.ok(error instanceof AuthError);
-        assert.equal(error.code, 'AUTH_SMS_UNAVAILABLE');
-        return true;
-      },
-    );
+    for (const nodeEnv of ['development', 'test', 'production']) {
+      process.env.NODE_ENV = nodeEnv;
+      await assert.rejects(
+        () =>
+          requestCustomerOtp({
+            organizationPrisma: createMockPrisma(),
+            organizationSlug: 'dan-cafe',
+            phoneRaw: '+966501234567',
+            ipAddress: '203.0.113.1',
+            userAgent: null,
+          }),
+        (error: unknown) => error instanceof AuthError && error.code === 'AUTH_SMS_UNAVAILABLE',
+      );
+    }
   });
 
   it('rejects invalid phone numbers', async () => {
@@ -166,7 +140,7 @@ describe('requestCustomerOtp', () => {
           phoneRaw: 'not-a-phone',
           ipAddress: null,
           userAgent: null,
-          smsProvider: new NoopSmsProvider(),
+          smsProvider: noSms,
         }),
       (error: unknown) => {
         assert.ok(error instanceof AuthError);
@@ -190,7 +164,7 @@ describe('requestCustomerOtp', () => {
           phoneRaw: '+966501234567',
           ipAddress: '198.51.100.1',
           userAgent: null,
-          smsProvider: new NoopSmsProvider(),
+          smsProvider: noSms,
           now,
         }),
       (error: unknown) => {
@@ -222,7 +196,7 @@ describe('requestCustomerOtp', () => {
           phoneRaw: '+966501234567',
           ipAddress: '198.51.100.2',
           userAgent: null,
-          smsProvider: new NoopSmsProvider(),
+          smsProvider: noSms,
         }),
       (error: unknown) => {
         assert.ok(error instanceof AuthError);
@@ -251,7 +225,7 @@ describe('requestCustomerOtp', () => {
           phoneRaw: '+966501234567',
           ipAddress: '198.51.100.3',
           userAgent: null,
-          smsProvider: new NoopSmsProvider(),
+          smsProvider: noSms,
         }),
       (error: unknown) => {
         assert.ok(error instanceof AuthError);
@@ -274,7 +248,7 @@ describe('requestCustomerOtp', () => {
       phoneRaw: '+966501234567',
       ipAddress: '198.51.100.4',
       userAgent: null,
-      smsProvider: new NoopSmsProvider(),
+      smsProvider: noSms,
       now,
     });
 
@@ -307,7 +281,7 @@ describe('requestCustomerOtp', () => {
       phoneRaw: '+966501234567',
       ipAddress: '198.51.100.5',
       userAgent: null,
-      smsProvider: new NoopSmsProvider(),
+      smsProvider: noSms,
     });
 
     assert.equal(createInvoked, true);
@@ -315,12 +289,11 @@ describe('requestCustomerOtp', () => {
 
   it('fails safely in production when SMS provider is unavailable', async () => {
     process.env.NODE_ENV = 'production';
-    delete process.env.OTP_DEV_MODE;
     delete process.env.SMS_PROVIDER;
 
     let createCalled = false;
     const base = createMockPrisma();
-    const wrapped = {
+    const wrapped = withTransaction({
       otpChallenge: {
         ...(base as unknown as { otpChallenge: OtpChallengeMock }).otpChallenge,
         create: async () => {
@@ -328,7 +301,7 @@ describe('requestCustomerOtp', () => {
           return { id: 'x' };
         },
       },
-    } as unknown as OrganizationPrismaClient;
+    }) as unknown as OrganizationPrismaClient;
 
     await assert.rejects(
       () =>
@@ -352,20 +325,17 @@ describe('requestCustomerOtp', () => {
   describe('with Taqnyat selected', () => {
     const baseInput = {
       organizationSlug: 'dan-cafe',
-      phoneRaw: '923001234567',
+      phoneRaw: '966501234567',
       ipAddress: '198.51.100.7',
       userAgent: null,
     };
 
     beforeEach(() => {
       process.env.NODE_ENV = 'development';
-      process.env.OTP_DEV_MODE = 'true';
-      process.env.SMS_PROVIDER = 'taqnyat';
-      process.env[TAQNYAT_TOKEN_ENV] = 'fake-token';
       process.env.OTP_ALLOWED_COUNTRIES = 'SA,PK';
     });
 
-    it('sends the stored code once and never returns devOtp', async (t) => {
+    it('sends the stored code once and never returns it', async (t) => {
       const logs = t.mock.method(console, 'log', () => undefined);
       const updates: unknown[] = [];
       const prisma = createMockPrisma({ update: async (args) => updates.push(args) });
@@ -388,7 +358,7 @@ describe('requestCustomerOtp', () => {
         retryAfter: 60,
       });
       assert.equal(sent.length, 1);
-      assert.equal(sent[0]!.phoneE164, '+923001234567');
+      assert.equal(sent[0]!.phoneE164, '+966501234567');
       assert.match(sent[0]!.otpCode, /^\d{6}$/);
       const created = (
         prisma as unknown as { _store: { createCalls: Array<{ data: { codeHash: string } }> } }
@@ -399,7 +369,7 @@ describe('requestCustomerOtp', () => {
       ]);
       const logged = JSON.stringify(logs.mock.calls.map((call) => call.arguments));
       assert.ok(!logged.includes(sent[0]!.otpCode));
-      assert.ok(!logged.includes('923001234567'));
+      assert.ok(!logged.includes('966501234567'));
     });
 
     it('returns 503, invalidates the code, and logs the reason when delivery fails', async (t) => {
@@ -491,11 +461,104 @@ describe('requestCustomerOtp', () => {
     });
 
     it('rejects a country outside OTP_ALLOWED_COUNTRIES as an invalid phone', async () => {
-      process.env.OTP_ALLOWED_COUNTRIES = 'SA';
+      process.env.OTP_ALLOWED_COUNTRIES = 'AE';
       await assert.rejects(
         () => requestCustomerOtp({ ...baseInput, organizationPrisma: createMockPrisma() }),
         (error: unknown) => error instanceof AuthError && error.code === 'AUTH_INVALID_PHONE',
       );
+    });
+  });
+
+  describe('developer numbers', () => {
+    /** `accounts` holds the isDeveloperAccount value of each user already on the number. */
+    async function request(phoneRaw: string, state: { active?: boolean; enabled?: boolean; accounts?: boolean[] } | null) {
+      let sends = 0;
+      const base = createMockPrisma() as unknown as {
+        otpChallenge: OtpChallengeMock;
+        _store: { createCalls: Array<{ data: Record<string, unknown> }> };
+      };
+      const prisma = withTransaction({
+        otpChallenge: {
+          ...base.otpChallenge,
+          create: async (args: unknown) => {
+            const { data } = args as { data: Record<string, unknown> };
+            base._store.createCalls.push({ data });
+            return { id: 'challenge-uuid-1', developerEntryId: data.developerEntryId ?? null };
+          },
+        },
+        developerOtpEntry: {
+          findUnique: async () => state && { id: 'entry-1', isActive: state.active ?? true },
+        },
+        developerOtpSettings: { findUnique: async () => ({ enabled: state?.enabled ?? true }) },
+        organizationUser: {
+          findFirst: async (args: { where: { isDeveloperAccount: boolean } }) =>
+            (state?.accounts ?? []).includes(args.where.isDeveloperAccount) ? { id: 'user-1' } : null,
+        },
+      }) as unknown as OrganizationPrismaClient;
+      const outcome = await requestCustomerOtp({
+        organizationPrisma: prisma,
+        organizationSlug: 'dan-cafe',
+        phoneRaw,
+        ipAddress: '203.0.113.9',
+        userAgent: null,
+        smsProvider: { sendOtp: async () => { sends += 1; return {}; } },
+      }).catch((error: unknown) => {
+        assert.ok(error instanceof AuthError);
+        return error.code;
+      });
+      return { outcome, sends, created: base._store.createCalls.map((call) => call.data) };
+    }
+
+    beforeEach(() => {
+      process.env.DEVELOPER_OTP_ENABLED = 'true';
+      process.env.OTP_ALLOWED_COUNTRIES = 'SA,PK';
+    });
+
+    for (const nodeEnv of ['development', 'production']) {
+      it(`creates a challenge without SMS in ${nodeEnv}`, async () => {
+        process.env.NODE_ENV = nodeEnv;
+        delete process.env.SMS_PROVIDER; // not needed for a developer number
+        for (const phone of ['+966501234567', '00923001234567']) {
+          const { outcome, sends, created } = await request(phone, {});
+          assert.deepEqual(outcome, { challengeId: 'challenge-uuid-1', expiresIn: 300, retryAfter: 60 });
+          assert.equal(sends, 0);
+          assert.equal(created[0]!.deliveryChannel, 'DEVELOPER');
+          assert.equal(created[0]!.developerEntryId, 'entry-1');
+        }
+      });
+    }
+
+    it('refuses, without SMS, when the flag, the switch, or the entry is off', async () => {
+      const refused = async (state: Parameters<typeof request>[1]) => {
+        for (const [phone, code] of [
+          ['+966501234567', 'AUTH_ACCOUNT_NOT_AVAILABLE'],
+          ['+923001234567', 'AUTH_INVALID_PHONE'],
+        ] as const) {
+          const { outcome, sends, created } = await request(phone, state);
+          assert.equal(outcome, code);
+          assert.equal(sends + created.length, 0);
+        }
+      };
+      await refused({ active: false });
+      await refused({ enabled: false });
+      await refused({ accounts: [false] });
+      for (const value of ['false', '1', 'yes', '']) {
+        process.env.DEVELOPER_OTP_ENABLED = value;
+        await refused({});
+      }
+      delete process.env.DEVELOPER_OTP_ENABLED;
+      await refused({});
+    });
+
+    it('allows a number whose account is already a developer account', async () => {
+      const { outcome } = await request('+923001234567', { accounts: [true] });
+      assert.equal(typeof outcome, 'object');
+    });
+
+    it('rejects unlisted Pakistani numbers even when PK is an allowed country', async () => {
+      const { outcome, sends, created } = await request('+923001234567', null);
+      assert.equal(outcome, 'AUTH_INVALID_PHONE');
+      assert.equal(sends + created.length, 0);
     });
   });
 });

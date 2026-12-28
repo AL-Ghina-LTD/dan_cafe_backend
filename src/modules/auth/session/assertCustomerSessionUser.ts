@@ -4,6 +4,7 @@ import {
 } from '@prisma/client-organization';
 import type { Prisma } from '@prisma/client-organization';
 
+import { isDeveloperSessionAllowed } from '../../developerOtp/developerOtpAccess';
 import { AuthError } from '../errors';
 import { ORGANIZATION_ROLE_KEYS } from '../roles/organizationRoleKeys';
 import { isUserAccountLocked, loadRoleKeysForUser } from './userSessionHelpers';
@@ -50,6 +51,15 @@ export async function assertCustomerSessionUser(
       'AUTH_CUSTOMER_ACCESS_DENIED',
       403,
       'This account is not registered for customer access',
+    );
+  }
+
+  // Checked on every request, so switching Developer OTP off ends these sessions at once.
+  if (user.isDeveloperAccount && !(await isDeveloperSessionAllowed(tx, user, now))) {
+    throw new AuthError(
+      'AUTH_ACCOUNT_NOT_AVAILABLE',
+      403,
+      'This account is not available',
     );
   }
 

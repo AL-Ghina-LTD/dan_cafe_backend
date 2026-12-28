@@ -1,5 +1,3 @@
-import { getSelectedSmsProvider } from '../sms/smsConfig';
-
 const SECOND = 1000;
 
 export function getOtpTtlSeconds(): number {
@@ -52,18 +50,6 @@ export function getOtpResendCooldownMs(): number {
 
 export function getOtpHourlyWindowMs(): number {
   return 60 * 60 * SECOND;
-}
-
-/**
- * Dev-only: expose plaintext OTP in JSON when true and not production.
- * Selecting a real SMS provider always turns this off, so a code is never both sent and returned.
- */
-export function isOtpDevResponseEnabled(): boolean {
-  return (
-    process.env.NODE_ENV !== 'production' &&
-    process.env.OTP_DEV_MODE === 'true' &&
-    getSelectedSmsProvider() === null
-  );
 }
 
 export function getOtpPepper(): string {

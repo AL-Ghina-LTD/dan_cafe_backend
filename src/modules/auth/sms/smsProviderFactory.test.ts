@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-import { isOtpDevResponseEnabled } from '../otp/config';
-import { NoopSmsProvider } from './noopSmsProvider';
 import { ProductionSmsProviderGate } from './productionSmsProviderGate';
 import {
   getTaqnyatOtpTemplates,
@@ -33,18 +31,17 @@ describe('getSmsProviderForOtpRequest', () => {
     process.env = envBackup;
   });
 
-  it('keeps dev OTP mode when no provider is selected', () => {
+  it('never pretends to send when no provider is selected', () => {
     for (const value of ['', 'none']) {
       process.env.SMS_PROVIDER = value;
-      assert.equal(isOtpDevResponseEnabled(), true);
-      assert.ok(getSmsProviderForOtpRequest() instanceof NoopSmsProvider);
+      assert.equal(isSmsDeliveryConfigured(), false);
+      assert.ok(getSmsProviderForOtpRequest() instanceof ProductionSmsProviderGate);
     }
   });
 
-  it('uses Taqnyat and disables devOtp when selected', () => {
+  it('uses Taqnyat when selected', () => {
     process.env.SMS_PROVIDER = 'Taqnyat';
     assert.equal(TAQNYAT_TOKEN_ENV, 'dan_cafe_otp_Service_token');
-    assert.equal(isOtpDevResponseEnabled(), false);
     assert.equal(isSmsDeliveryConfigured(), true);
     assert.ok(getSmsProviderForOtpRequest() instanceof TaqnyatSmsProvider);
   });
@@ -57,7 +54,6 @@ describe('getSmsProviderForOtpRequest', () => {
 
     process.env[TAQNYAT_TOKEN_ENV] = 'fake-token';
     process.env.SMS_PROVIDER = 'taqnyatt';
-    assert.equal(isOtpDevResponseEnabled(), false);
     assert.equal(isSmsDeliveryConfigured(), false);
     assert.ok(getSmsProviderForOtpRequest() instanceof ProductionSmsProviderGate);
   });

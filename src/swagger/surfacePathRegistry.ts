@@ -92,6 +92,11 @@ export const MASTER_PATH_ASSIGNMENTS: Record<string, readonly SwaggerSurfaceId[]
   '/api/staff/services/enquiries': ['erp'],
   '/api/staff/services/enquiries/{id}': ['erp'],
 
+  '/api/admin/developer-otp/settings': ['erp'],
+  '/api/admin/developer-otp/entries': ['erp'],
+  '/api/admin/developer-otp/entries/{id}': ['erp'],
+  '/api/admin/developer-otp/entries/{id}/otp': ['erp'],
+  '/api/admin/developer-otp/audits': ['erp'],
   '/api/admin/dan-services/roastery': ['erp'],
   '/api/admin/dan-services/crops': ['erp'],
   '/api/admin/dan-services/crops/{id}': ['erp'],

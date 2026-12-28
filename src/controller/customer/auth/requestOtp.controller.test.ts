@@ -24,6 +24,7 @@ describe('POST /customer/otp/request language', () => {
   before(async () => {
     const models = {
       $executeRaw: async () => 1,
+      developerOtpEntry: { findUnique: async () => null },
       otpChallenge: {
         findFirst: async () => null,
         count: async () => 0,

@@ -1,6 +1,4 @@
-import { isOtpDevResponseEnabled } from '../otp/config';
 import type { SmsProvider } from './SmsProvider';
-import { NoopSmsProvider } from './noopSmsProvider';
 import { ProductionSmsProviderGate } from './productionSmsProviderGate';
 import {
   getSelectedSmsProvider,
@@ -12,7 +10,6 @@ import {
 } from './smsConfig';
 import { TaqnyatSmsProvider } from './taqnyatSmsProvider';
 
-let devNoopInstance: NoopSmsProvider | undefined;
 let productionGateInstance: ProductionSmsProviderGate | undefined;
 
 /** Null when Taqnyat is not selected or its settings are incomplete. */
@@ -35,11 +32,6 @@ export function isSmsDeliveryConfigured(): boolean {
 }
 
 export function getSmsProviderForOtpRequest(): SmsProvider {
-  if (isOtpDevResponseEnabled()) {
-    devNoopInstance ??= new NoopSmsProvider();
-    return devNoopInstance;
-  }
-
   const taqnyat = createTaqnyatProvider();
   if (taqnyat) {
     return taqnyat;
@@ -51,6 +43,5 @@ export function getSmsProviderForOtpRequest(): SmsProvider {
 
 /** Test hook: reset cached provider instances. */
 export function resetSmsProviderCacheForTests(): void {
-  devNoopInstance = undefined;
   productionGateInstance = undefined;
 }

@@ -19,4 +19,5 @@ export { default as staffServicesRoutes } from './staff/services.route';
 export { default as adminMembershipRoutes } from './admin/membership.route';
 export { default as adminReportsRoutes } from './admin/reports.route';
 export { default as adminDanServicesRoutes } from './admin/danServices.route';
+export { default as adminDeveloperOtpRoutes } from './admin/developerOtp.route';
 export { default as healthRoutes } from './health.route';

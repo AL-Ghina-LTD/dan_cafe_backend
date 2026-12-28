@@ -26,6 +26,7 @@ enum OtpChallengePurpose {
 
 enum OtpDeliveryChannel {
   SMS
+  DEVELOPER
 }
 
 enum RefreshTokenAuthMethod {
@@ -49,6 +50,8 @@ model OrganizationUser {
   createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt              DateTime?              @map("deleted_at") @db.Timestamptz(3)
+  /// Created by a Developer OTP login. Such accounts can never be reached by SMS login, and real accounts never get this flag.
+  isDeveloperAccount     Boolean                @default(false) @map("is_developer_account")
 
   userRoles              UserRole[]             @relation("UserRoleMember")
   assignedUserRoles      UserRole[]             @relation("UserRoleAssigner")
@@ -75,6 +78,10 @@ model OrganizationUser {
   danServiceEnquiries            DanServiceEnquiry[]    @relation("CustomerDanServiceEnquiries")
   danServiceEnquiryIdempotencyKeys DanServiceEnquiryIdempotencyKey[]
   productFavourites              CustomerProductFavourite[] @relation("CustomerProductFavourites")
+  developerOtpEntriesCreated     DeveloperOtpEntry[]        @relation("DeveloperOtpEntryCreator")
+  developerOtpEntriesUpdated     DeveloperOtpEntry[]        @relation("DeveloperOtpEntryUpdater")
+  developerOtpSettingsUpdated    DeveloperOtpSettings[]     @relation("DeveloperOtpSettingsUpdater")
+  developerOtpAudits             DeveloperOtpAudit[]        @relation("DeveloperOtpAuditActor")
 
   @@index([status])
   @@map("users")
@@ -215,13 +222,73 @@ model OtpChallenge {
   userAgent         String?             @map("user_agent") @db.Text
   deliveryChannel   OtpDeliveryChannel  @default(SMS) @map("delivery_channel")
   providerMessageId String?             @map("provider_message_id") @db.VarChar(128)
+  /// Set only for deliveryChannel DEVELOPER; the entry's hash is checked instead of codeHash.
+  developerEntryId  String?             @map("developer_entry_id") @db.Uuid
 
-  user OrganizationUser? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           OrganizationUser?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  developerEntry DeveloperOtpEntry? @relation(fields: [developerEntryId], references: [id], onDelete: SetNull)
 
   @@index([phoneE164, createdAt(sort: Desc)])
   @@index([expiresAt])
   @@index([userId])
+  @@index([developerEntryId])
   @@map("otp_challenges")
+}
+
+// --- DEVELOPER OTP: allowlisted test numbers with a fixed, hashed code (organization DB) ---
+
+model DeveloperOtpEntry {
+  id              String    @id @default(uuid()) @db.Uuid
+  phoneE164       String    @unique @map("phone_e164") @db.VarChar(20)
+  label           String    @db.VarChar(100)
+  otpHash         String    @map("otp_hash") @db.VarChar(255)
+  isActive        Boolean   @default(true) @map("is_active")
+  /// Wrong codes in a row across all challenges; reset by a correct code or an admin.
+  failedAttempts  Int       @default(0) @map("failed_attempts") @db.SmallInt
+  /// Set when too many wrong codes switched the entry off.
+  lockedAt        DateTime? @map("locked_at") @db.Timestamptz(3)
+  lastUsedAt      DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdByUserId String?   @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?   @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy  OrganizationUser? @relation("DeveloperOtpEntryCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy  OrganizationUser? @relation("DeveloperOtpEntryUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  challenges OtpChallenge[]
+
+  @@map("developer_otp_entries")
+}
+
+/// Singleton row per organization database (`singleton_key` = default). Off until an admin turns it on.
+model DeveloperOtpSettings {
+  singletonKey    String   @id @default("default") @map("singleton_key") @db.VarChar(16)
+  enabled         Boolean  @default(false)
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updatedBy OrganizationUser? @relation("DeveloperOtpSettingsUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("developer_otp_settings")
+}
+
+/// Append-only. Never holds an OTP or a full phone number.
+model DeveloperOtpAudit {
+  id          String   @id @default(uuid()) @db.Uuid
+  action      String   @db.VarChar(32)
+  /// Kept without a foreign key so history survives deletion.
+  entryId     String?  @map("entry_id") @db.Uuid
+  phoneMasked String?  @map("phone_masked") @db.VarChar(20)
+  label       String?  @db.VarChar(100)
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  ipAddress   String?  @map("ip_address") @db.Inet
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor OrganizationUser? @relation("DeveloperOtpAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("developer_otp_audits")
 }
 
 model RefreshToken {

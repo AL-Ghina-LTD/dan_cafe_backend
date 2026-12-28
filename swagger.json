@@ -112,6 +112,16 @@
               }
             }
           },
+          "403": {
+            "description": "Number not available for login",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit or resend cooldown",
             "content": {
@@ -2834,11 +2844,6 @@
             "type": "integer",
             "description": "Minimum seconds before another request for the same phone",
             "example": 60
-          },
-          "devOtp": {
-            "type": "string",
-            "description": "Development only when OTP_DEV_MODE is enabled",
-            "example": "123456"
           }
         }
       },

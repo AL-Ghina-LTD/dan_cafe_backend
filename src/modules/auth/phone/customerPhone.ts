@@ -31,13 +31,19 @@ export function getOtpAllowedCountries(): ReadonlySet<CountryCode> | null {
   return countries;
 }
 
+/** Developer OTP entries may use these countries, whatever `OTP_ALLOWED_COUNTRIES` says. */
+const DEVELOPER_COUNTRIES: ReadonlySet<CountryCode> = new Set<CountryCode>(['SA', 'PK']);
+
 /**
- * Normalize a customer phone to E.164 and apply the configured country list.
- * International digits without `+` (923359902693) are accepted only when a country
- * list is set, so a mistyped local number cannot resolve to an arbitrary country.
+ * Normalize to E.164 and apply a country list. International digits without `+`
+ * (923359902693) are accepted only with a list, so a mistyped local number cannot
+ * resolve to an arbitrary country.
  */
-export function normalizeCustomerPhone(raw: string, defaultRegion: string): string | null {
-  const allowed = getOtpAllowedCountries();
+function normalizeForCountries(
+  raw: string,
+  defaultRegion: string,
+  allowed: ReadonlySet<CountryCode> | null,
+): string | null {
   let e164 = normalizePhoneToE164(raw, defaultRegion);
 
   if (!e164 && allowed) {
@@ -52,4 +58,15 @@ export function normalizeCustomerPhone(raw: string, defaultRegion: string): stri
 
   const country = parsePhoneNumberFromString(e164)?.country;
   return country && allowed.has(country) ? e164 : null;
+}
+
+/** A phone that may receive a real SMS. Pakistani numbers never can: they need a Developer OTP entry. */
+export function normalizeCustomerPhone(raw: string, defaultRegion: string): string | null {
+  const e164 = normalizeForCountries(raw, defaultRegion, getOtpAllowedCountries());
+  return e164?.startsWith('+92') ? null : e164;
+}
+
+/** A Saudi or Pakistani phone, used to look up Developer OTP entries. Not proof of access. */
+export function normalizeDeveloperPhone(raw: string, defaultRegion = 'SA'): string | null {
+  return normalizeForCountries(raw, defaultRegion, DEVELOPER_COUNTRIES);
 }

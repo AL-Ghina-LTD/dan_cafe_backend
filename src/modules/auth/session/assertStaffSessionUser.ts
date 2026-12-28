@@ -43,7 +43,7 @@ export async function assertStaffSessionUser(
   }
 
   const roles = await loadRoleKeysForUser(tx, userId);
-  if (!hasStaffRole(roles)) {
+  if (user.isDeveloperAccount || !hasStaffRole(roles)) {
     throw new AuthError(
       'AUTH_STAFF_ACCESS_DENIED',
       403,
