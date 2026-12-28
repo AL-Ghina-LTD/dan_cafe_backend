@@ -9,6 +9,7 @@ import {
   adminMembershipRoutes,
   adminReportsRoutes,
   adminDanServicesRoutes,
+  adminDeveloperOtpRoutes,
   adminSettingsRoutes,
   authRoutes,
   branchesRoutes,
@@ -34,15 +35,16 @@ const app = express();
 
 app.use(createCorsMiddleware());
 
-if (process.env.NODE_ENV === 'production') {
-  const trustProxy = process.env.TRUST_PROXY;
-  if (trustProxy === 'true' || trustProxy === '1') {
-    app.set('trust proxy', 1);
-  } else if (trustProxy && trustProxy !== 'false' && trustProxy !== '0') {
-    app.set('trust proxy', trustProxy);
-  }
+// Needed behind any reverse proxy; otherwise every client shares the proxy's IP limit.
+const trustProxy = process.env.TRUST_PROXY;
+if (trustProxy === 'true' || trustProxy === '1') {
+  app.set('trust proxy', 1);
+} else if (trustProxy && trustProxy !== 'false' && trustProxy !== '0') {
+  app.set('trust proxy', trustProxy);
 }
 
+// Bulk import files exceed the default 100 KB body limit.
+app.use('/api/admin/products/import', express.json({ limit: '2mb' }));
 app.use(express.json());
 mountSwaggerUi(app);
 app.use(tenantResolverMiddleware);
@@ -68,6 +70,7 @@ app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/membership', adminMembershipRoutes);
 app.use('/api/admin/reports', adminReportsRoutes);
 app.use('/api/admin/dan-services', adminDanServicesRoutes);
+app.use('/api/admin/developer-otp', adminDeveloperOtpRoutes);
 app.use(tenantResolutionErrorHandler);
 
 export default app;

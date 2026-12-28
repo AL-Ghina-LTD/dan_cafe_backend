@@ -52,11 +52,6 @@ export function getOtpHourlyWindowMs(): number {
   return 60 * 60 * SECOND;
 }
 
-/** Dev-only: expose plaintext OTP in JSON when true and not production. */
-export function isOtpDevResponseEnabled(): boolean {
-  return process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_MODE === 'true';
-}
-
 export function getOtpPepper(): string {
   const pepper = process.env.OTP_PEPPER;
   if (!pepper || pepper.trim().length < 16) {

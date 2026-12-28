@@ -204,7 +204,7 @@ Structure + HTTP validation cleanup only — **no API contract, database, or bus
 | `NODE_ENV` | Prisma singleton pattern | e.g. `development` vs `production` |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Docker Compose `db` service | Local Postgres (default DB name `dan_cafe`) |
 | `DOCKER_API_PORT` | Docker Compose `api` service | Host port mapped to container `3000` |
-| `TRUST_PROXY` | `src/server.ts` | Production reverse-proxy trust (e.g. `1` or `true`) for trusted hostname |
+| `TRUST_PROXY` | `src/server.ts` | Reverse-proxy trust in every environment (e.g. `1` or `true`): trusted hostname and real client IP for OTP limits |
 | `TENANT_RESOLVER_MODE` | `src/tenant/tenantMode.ts` | Optional `slug-header` to allow dev slug override outside strict `development` |
 
 See **`.env.example`** for local variable names (no secret values committed).
@@ -459,7 +459,7 @@ See section 18.5 and 18.14. **Status:** IMPLEMENTED.
 
 **Request:** `{ "phone": "+966501234567" }` — normalized to E.164.
 
-**Success `200`:** `{ "success": true, "message": "...", "data": { "challengeId", "expiresIn", "retryAfter", "devOtp?" } }`
+**Success `200`:** `{ "success": true, "message": "...", "data": { "challengeId", "expiresIn", "retryAfter" } }`
 
 **Implementation:** `src/auth/customer/requestOtp.service.ts`, `src/routes/auth.route.ts`.
 
@@ -2284,8 +2284,8 @@ sequenceDiagram
   App->>API: POST /api/auth/customer/otp/request { phone }
   Note over API: Tenant resolved (�16)
   API->>DB: Rate limits, supersede prior challenge, insert otp_challenges
-  alt Development OTP mode
-    API-->>App: 200 + devOtp (dev only)
+  alt Listed Developer OTP number
+    API-->>App: 200 (no SMS, no OTP in body)
   else Production
     API->>SMS: send OTP (future)
     API-->>App: 200 (no OTP in body)
@@ -2388,24 +2388,7 @@ sequenceDiagram
 | `data.retryAfter` | number | Minimum seconds before another request for same phone (resend cooldown) |
 | `data.challengeId` | string (UUID) | Optional client correlation for verify (API #2); **recommended** |
 
-**Development only � when OTP dev mode is active (�18.4.10)**
-
-Add **`data.devOtp`** (6-digit string):
-
-```json
-{
-  "success": true,
-  "message": "OTP generated successfully",
-  "data": {
-    "expiresIn": 300,
-    "retryAfter": 60,
-    "challengeId": "550e8400-e29b-41d4-a716-446655440000",
-    "devOtp": "123456"
-  }
-}
-```
-
-**Production MUST NOT include `devOtp`.** Clients should ignore unknown fields.
+**No response ever contains an OTP, in any environment.**
 
 #### 18.4.5 OTP generation and hashing
 
@@ -2465,6 +2448,7 @@ Implement V1 using **`otp_challenges`** timestamps + `ip_address` (Postgres); Re
 interface SmsProvider {
   sendOtp(params: {
     phoneE164: string;
+    otpCode: string;
     organizationSlug: string;
     locale?: string;
   }): Promise<{ providerMessageId?: string }>;
@@ -2474,20 +2458,34 @@ interface SmsProvider {
 | Environment | Behavior |
 |-------------|----------|
 | **Production** | Real provider selected by config; OTP sent off-device; **`provider_message_id`** stored when returned. |
-| **Development** | **`NoOpSmsProvider`** or skip send when dev OTP returned � flow unchanged except no external SMS. |
+| **Without a provider** | Requests fail with `AUTH_SMS_UNAVAILABLE`. Use a Developer OTP number (see 18.4.10). |
 
 Customer flow **does not change** when provider is swapped.
 
-#### 18.4.10 Development `devOtp` gate (security-critical)
+#### 18.4.10 Developer OTP
 
-**`devOtp` is included only when ALL are true:**
+Replaces the removed `OTP_DEV_MODE` / `devOtp` response. An ERP ADMIN can list +966 or +92 numbers that log in with a fixed 6-digit code and never receive SMS. It works in every environment, production included, and does not depend on `NODE_ENV` or the hostname.
 
-1. `NODE_ENV !== 'production'`, **and**
-2. Explicit flag **`OTP_DEV_MODE=true`** (or `OTP_RETURN_IN_RESPONSE=true` � document one canonical name: **`OTP_DEV_MODE`**).
+**A developer login needs all of these:**
 
-If `OTP_DEV_MODE` is unset or false in development, behave like production (no `devOtp`, SMS stub/no-op).
+1. `DEVELOPER_OTP_ENABLED=true` on the server (unset or any other value = off).
+2. The global switch in ERP > Developer OTP, off by default.
+3. An active entry for exactly that number.
 
-**Production:** `NODE_ENV=production` ? **never** attach `devOtp` regardless of other env vars.
+**Rules**
+
+- An unlisted Pakistani number always gets `AUTH_INVALID_PHONE`, whatever `OTP_ALLOWED_COUNTRIES` says. Every other customer uses Taqnyat.
+- A listed number never receives SMS. While its entry or the feature is off it cannot log in; delete the entry to return the number to normal use.
+- A number that already has any account (customer, staff, or closed) cannot be listed: `DEVELOPER_PHONE_IN_USE`.
+- Developer logins create a separate account with `users.is_developer_account = true` and the CUSTOMER role only. An SMS login cannot open it, and it can never get staff access.
+- Codes are stored as an HMAC bound to the entry. They are never returned, logged, or shown again.
+- The normal cooldown, phone and IP limits, 5-minute expiry, and 5 attempts per challenge apply. After 10 wrong codes in a row the entry locks itself; an ADMIN unlocks it by enabling it again.
+- Disabling, changing the code, or switching the feature on or off ends sessions, live sockets, and pending challenges at once. Deleting an entry or changing its number also closes the developer account.
+- All changes and login attempts are written to `developer_otp_audits` with a masked phone.
+
+**API (ADMIN only, `/api/admin/developer-otp`):** `GET|PUT /settings`, `GET|POST /entries`, `PATCH|DELETE /entries/:id`, `PUT /entries/:id/otp`, `GET /audits`.
+
+**Tests:** `src/modules/developerOtp/developerOtp.integration.test.ts` runs the real app with `NODE_ENV=production` against an empty local PostgreSQL. It is skipped unless `DEVELOPER_OTP_TEST_DATABASE_URL` is set; the command is in the file.
 
 #### 18.4.11 Error responses (API #1)
 
@@ -2519,7 +2517,7 @@ JSON shape (align with tenant errors):
 4. Enforce resend cooldown + rate limits (read `otp_challenges`).
 5. Supersede active challenges (update `consumed_at`).
 6. Generate OTP; compute `code_hash`; insert new `otp_challenges` row.
-7. If dev mode ? include `devOtp` in response; else call `SmsProvider` (stub).
+7. If the number is a listed developer number, send nothing; else call `SmsProvider`.
 8. Return **200** with `expiresIn`, `retryAfter`, `challengeId`.
 
 #### 18.4.13 Tests required (before API #1 done)
@@ -2533,7 +2531,7 @@ JSON shape (align with tenant errors):
 | **Supersede** | Second request invalidates first challenge (`consumed_at` set) |
 | **Cooldown** | Second request within 60s ? 429 |
 | **Rate limit** | Exceed phone/IP caps ? 429 |
-| **devOtp** | Present only when `OTP_DEV_MODE=true` and non-production; absent when `NODE_ENV=production` |
+| **Developer OTP** | Works only with server flag, ERP switch, and active entry; never returns a code |
 | **Security** | Response/logs never contain OTP in production mode; DB holds hash not plaintext |
 
 ---
@@ -2886,7 +2884,7 @@ Middleware (future): reject if JWT org claims ? tenant resolved on request.
 | Variable | Purpose |
 |----------|---------|
 | `OTP_PEPPER` | Server secret for OTP HMAC (required prod) |
-| `OTP_DEV_MODE` | Allow `devOtp` in JSON when not production |
+| `DEVELOPER_OTP_ENABLED` | `true` allows Developer OTP on this server (18.4.10); default off |
 | `DEFAULT_PHONE_REGION` | Default `SA` for parsing national numbers |
 | `ORG_JWT_SECRET` | Sign org access JWT (API #2) |
 | `ORG_JWT_ISSUER` / `ORG_JWT_AUDIENCE` | JWT `iss` / `aud` |
@@ -2911,7 +2909,7 @@ Document in `.env.example` when AUTH-3 is **implemented** (not required for this
 | 4 | Phone hourly limit | **5** / hour |
 | 5 | IP hourly limit | **20** / hour |
 | 6 | Include `challengeId` in response | **Yes** |
-| 7 | Dev gate | **`OTP_DEV_MODE=true`** + non-production |
+| 7 | Dev gate | Replaced by Developer OTP (18.4.10) |
 | 8 | Supersede strategy | Mark old challenges **`consumed_at`** |
 | 9 | Success HTTP status | **200** (not 202) |
 | 10 | SA mobile-only validation | **Recommended** � reject landlines |
@@ -2941,11 +2939,23 @@ Update **�8 Current APIs** when API #1 is implemented (not in this planning ta
 | Service | `src/auth/customer/requestOtp.service.ts` |
 | Phone | `src/auth/phone/normalizePhone.ts`, `phoneRegion.ts` (`libphonenumber-js`) |
 | OTP | `src/auth/otp/generate.ts`, `hash.ts` (HMAC-SHA256 + `OTP_PEPPER`), `config.ts` |
-| SMS | `src/auth/sms/SmsProvider.ts`, `noopSmsProvider.ts`, `productionSmsProviderGate.ts`, `smsProviderFactory.ts` |
+| SMS | `src/auth/sms/SmsProvider.ts`, `productionSmsProviderGate.ts`, `smsProviderFactory.ts` |
 | Errors | `src/auth/errors.ts` |
 | Tests | `src/auth/customer/requestOtp.service.test.ts` |
 
-**Env (see `.env.example`):** `OTP_PEPPER` (required, min 16), `OTP_DEV_MODE`, `DEFAULT_PHONE_REGION`, optional limit overrides, `SMS_PROVIDER` (production).
+**Env (see `.env.example`):** `OTP_PEPPER` (required, min 16), `DEVELOPER_OTP_ENABLED`, `DEFAULT_PHONE_REGION`, optional limit overrides, `OTP_ALLOWED_COUNTRIES`, `SMS_PROVIDER`, `dan_cafe_otp_Service_token`, `TAQNYAT_SENDER`, `TAQNYAT_USE_TEMPLATES`, `TAQNYAT_OTP_TEMPLATE_AR`, `TAQNYAT_OTP_TEMPLATE_EN`, `TAQNYAT_OTP_TEMPLATE_VARIABLE`.
+
+**Taqnyat SMS (`src/modules/auth/sms/taqnyatSmsProvider.ts`):**
+
+- `SMS_PROVIDER=taqnyat` sends the backend-generated OTP through `POST https://api.taqnyat.sa/v1/messages`.
+- With `SMS_PROVIDER` unset or `none`, requests return `AUTH_SMS_UNAVAILABLE`.
+- The optional `Accept-Language` request header selects the SMS language: `ar` or `en`, including regional forms such as `en-US`. Arabic is used when it is missing or unsupported. A resend uses the language of that request.
+- The client-approved wording is in `src/modules/auth/sms/otpMessageTemplates.ts`. By default it is sent as plain message text.
+- `TAQNYAT_USE_TEMPLATES=true` sends the template registered with Taqnyat by name, with the OTP as its variable. Enable it only when both templates are active for `TAQNYAT_SENDER`. All three `TAQNYAT_OTP_TEMPLATE_*` settings are then required; if one is missing, requests return `AUTH_SMS_UNAVAILABLE`. Template errors are logged with reason `TEMPLATE_REJECTED`, and plain text is never sent as a fallback.
+- `OTP_ALLOWED_COUNTRIES` (for example `SA,PK`) limits OTP requests by country. Unset means no country restriction. Other countries get `AUTH_INVALID_PHONE`.
+- Every delivery failure returns `AUTH_SMS_UNAVAILABLE` (503) and invalidates the code. The cause is logged as `otp_sms_failed` with a `reason`; codes, tokens, and phone numbers are not logged.
+- Requests are never retried automatically, and a per-phone PostgreSQL advisory lock stops parallel requests from sending duplicate SMS.
+- Failed verify attempts are committed before the error is returned, so the 5-attempt limit is enforced.
 
 **Error codes (API #1):** `VALIDATION_ERROR` (400), `AUTH_INVALID_PHONE` (400), `AUTH_OTP_RESEND_TOO_SOON` (429), `AUTH_OTP_RATE_LIMITED` (429), `AUTH_SMS_UNAVAILABLE` (503), `AUTH_TENANT_REQUIRED` (500), `INTERNAL_ERROR` (500).
 

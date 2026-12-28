@@ -69,6 +69,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "SMS language. Arabic is used when missing or unsupported.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ar"
           }
         ],
         "requestBody": {
@@ -94,6 +104,16 @@
           },
           "400": {
             "description": "Validation or invalid phone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Number not available for login",
             "content": {
               "application/json": {
                 "schema": {
@@ -2824,11 +2844,6 @@
             "type": "integer",
             "description": "Minimum seconds before another request for the same phone",
             "example": 60
-          },
-          "devOtp": {
-            "type": "string",
-            "description": "Development only when OTP_DEV_MODE is enabled",
-            "example": "123456"
           }
         }
       },

@@ -91,6 +91,10 @@
     {
       "name": "CustomerFavourites",
       "description": "Authenticated customer saved menu products (tenant-scoped)"
+    },
+    {
+      "name": "AdminDeveloperOtp",
+      "description": "Fixed-code login for listed developer numbers (ADMIN only)"
     }
   ],
   "paths": {
@@ -126,6 +130,16 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "SMS language. Arabic is used when missing or unsupported.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ar"
           }
         ],
         "requestBody": {
@@ -151,6 +165,16 @@
           },
           "400": {
             "description": "Validation or invalid phone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Number not available for login",
             "content": {
               "application/json": {
                 "schema": {
@@ -1385,6 +1409,160 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProductDetailSuccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/products/import/validate": {
+      "post": {
+        "tags": [
+          "AdminProducts"
+        ],
+        "operationId": "validateAdminProductImport",
+        "summary": "Check a bulk product import without saving (ADMIN only)",
+        "description": "Returns a report for every row. Categories match by id, code, or name; unknown categories are never created.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductImportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Import report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportValidateSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ADMIN role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/products/import": {
+      "post": {
+        "tags": [
+          "AdminProducts"
+        ],
+        "operationId": "importAdminProducts",
+        "summary": "Create products in bulk, all or nothing (ADMIN only)",
+        "description": "Repeats every check and creates all products in one transaction. Existing products are never changed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductImportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "All products created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "At least one row has a problem; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImportErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A product code was added at the same time; nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ADMIN role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
                 }
               }
             }
@@ -6465,6 +6643,621 @@
           }
         }
       }
+    },
+    "/api/admin/developer-otp/settings": {
+      "get": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "getAdminDeveloperOtpSettings",
+        "summary": "Get the Developer OTP switch (ADMIN only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpSettingsSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "putAdminDeveloperOtpSettings",
+        "summary": "Turn Developer OTP on or off (ADMIN only)",
+        "description": "Either change ends all developer sessions and pending logins. Turning on needs DEVELOPER_OTP_ENABLED=true on the server.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeveloperOtpSettingsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpSettingsSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error, invalid phone, or a code that is too easy to guess",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not allowed on this server, already listed, or number belongs to an existing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/developer-otp/entries": {
+      "get": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "listAdminDeveloperOtpEntries",
+        "summary": "List developer numbers (ADMIN only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpEntryListSuccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "createAdminDeveloperOtpEntry",
+        "summary": "Add a developer number (ADMIN only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeveloperOtpEntryBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpEntrySuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error, invalid phone, or a code that is too easy to guess",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not allowed on this server, already listed, or number belongs to an existing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/developer-otp/entries/{id}": {
+      "patch": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "updateAdminDeveloperOtpEntry",
+        "summary": "Edit, enable, or disable a developer number (ADMIN only)",
+        "description": "Changing the phone or status ends the number's sessions and pending logins.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeveloperOtpEntryBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpEntrySuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error, invalid phone, or a code that is too easy to guess",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Developer number not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not allowed on this server, already listed, or number belongs to an existing account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "deleteAdminDeveloperOtpEntry",
+        "summary": "Delete a developer number (ADMIN only)",
+        "description": "Also ends its sessions and closes its developer account.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpDeleteSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error, invalid phone, or a code that is too easy to guess",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Developer number not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/developer-otp/entries/{id}/otp": {
+      "put": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "changeAdminDeveloperOtpEntryOtp",
+        "summary": "Change the fixed code (ADMIN only)",
+        "description": "Ends the number's sessions and pending logins.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeDeveloperOtpBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpEntrySuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error, invalid phone, or a code that is too easy to guess",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Developer number not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/developer-otp/audits": {
+      "get": {
+        "tags": [
+          "AdminDeveloperOtp"
+        ],
+        "operationId": "listAdminDeveloperOtpAudits",
+        "summary": "List Developer OTP history (ADMIN only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationSlugHeader"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeveloperOtpAuditListSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error, invalid phone, or a code that is too easy to guess",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-ADMIN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6562,11 +7355,6 @@
             "type": "integer",
             "description": "Minimum seconds before another request for the same phone",
             "example": 60
-          },
-          "devOtp": {
-            "type": "string",
-            "description": "Development only when OTP_DEV_MODE is enabled",
-            "example": "123456"
           }
         }
       },
@@ -8184,6 +8972,265 @@
           },
           "data": {
             "$ref": "#/components/schemas/ProductDetailData"
+          }
+        }
+      },
+      "ProductImportRow": {
+        "type": "object",
+        "required": [
+          "rowNumber"
+        ],
+        "properties": {
+          "rowNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "category": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": "string"
+          },
+          "descriptionAr": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductImportBody": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/ProductImportRow"
+            }
+          }
+        }
+      },
+      "ProductImportReport": {
+        "type": "object",
+        "required": [
+          "canImport",
+          "summary",
+          "unmatchedCategories",
+          "rows"
+        ],
+        "properties": {
+          "canImport": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "object",
+            "required": [
+              "total",
+              "valid",
+              "invalid",
+              "duplicate"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "valid": {
+                "type": "integer"
+              },
+              "invalid": {
+                "type": "integer"
+              },
+              "duplicate": {
+                "type": "integer"
+              }
+            }
+          },
+          "unmatchedCategories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "reason",
+                "rowNumbers"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "NOT_FOUND",
+                    "INACTIVE",
+                    "AMBIGUOUS"
+                  ]
+                },
+                "rowNumbers": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "rowNumber",
+                "status",
+                "issues"
+              ],
+              "properties": {
+                "rowNumber": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "valid",
+                    "invalid",
+                    "duplicate"
+                  ]
+                },
+                "issues": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "field",
+                      "message"
+                    ],
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "enum": [
+                          "category",
+                          "code",
+                          "nameEn",
+                          "nameAr",
+                          "price",
+                          "sortOrder",
+                          "descriptionEn",
+                          "descriptionAr",
+                          "imageUrl",
+                          "isActive"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ProductImportValidateSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "report"
+            ],
+            "properties": {
+              "report": {
+                "$ref": "#/components/schemas/ProductImportReport"
+              }
+            }
+          }
+        }
+      },
+      "ProductImportSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "importedCount"
+            ],
+            "properties": {
+              "importedCount": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "ProductImportErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error",
+          "message"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "string",
+            "example": "PRODUCT_IMPORT_INVALID"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "report"
+            ],
+            "properties": {
+              "report": {
+                "$ref": "#/components/schemas/ProductImportReport"
+              }
+            }
           }
         }
       },
@@ -13316,6 +14363,344 @@
           },
           "message": {
             "type": "string"
+          }
+        }
+      },
+      "DeveloperOtpSettings": {
+        "type": "object",
+        "required": [
+          "available",
+          "enabled"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False when DEVELOPER_OTP_ENABLED is not true on this server; no developer login is possible then."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Global switch set by an ADMIN. Off by default."
+          }
+        }
+      },
+      "DeveloperOtpSettingsSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/DeveloperOtpSettings"
+          }
+        }
+      },
+      "UpdateDeveloperOtpSettingsBody": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DeveloperOtpEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "phone",
+          "country",
+          "label",
+          "isActive",
+          "lockedAt",
+          "lastUsedAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+923001234567"
+          },
+          "country": {
+            "type": "string",
+            "nullable": true,
+            "example": "PK"
+          },
+          "label": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "lockedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Set when too many wrong codes switched the entry off"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeveloperOtpEntryListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "entries"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DeveloperOtpEntry"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DeveloperOtpEntrySuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "entry"
+            ],
+            "properties": {
+              "entry": {
+                "$ref": "#/components/schemas/DeveloperOtpEntry"
+              }
+            }
+          }
+        }
+      },
+      "DeveloperOtpDeleteSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "deleted"
+            ],
+            "properties": {
+              "deleted": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "CreateDeveloperOtpEntryBody": {
+        "type": "object",
+        "required": [
+          "phone",
+          "label",
+          "otp"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Saudi (+966) or Pakistani (+92) mobile number",
+            "example": "+923001234567"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "QA phone"
+          },
+          "otp": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "description": "Exactly 6 digits. Repeated, sequential, or phone-based codes are rejected. Never returned by any endpoint."
+          }
+        }
+      },
+      "UpdateDeveloperOtpEntryBody": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "phone": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Saudi (+966) or Pakistani (+92) mobile number",
+            "example": "+923001234567"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "example": "QA phone"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChangeDeveloperOtpBody": {
+        "type": "object",
+        "required": [
+          "otp"
+        ],
+        "properties": {
+          "otp": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "description": "Exactly 6 digits. Repeated, sequential, or phone-based codes are rejected. Never returned by any endpoint."
+          }
+        }
+      },
+      "DeveloperOtpAudit": {
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "phoneMasked",
+          "label",
+          "ipAddress",
+          "actorName",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "FEATURE_ENABLED",
+              "FEATURE_DISABLED",
+              "ENTRY_CREATED",
+              "ENTRY_UPDATED",
+              "ENTRY_ENABLED",
+              "ENTRY_DISABLED",
+              "ENTRY_DELETED",
+              "OTP_CHANGED",
+              "LOGIN_SUCCEEDED",
+              "LOGIN_FAILED",
+              "ENTRY_LOCKED"
+            ]
+          },
+          "phoneMasked": {
+            "type": "string",
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "ipAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "ERP user; null for app logins"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeveloperOtpAuditListSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "page",
+              "limit",
+              "total",
+              "items"
+            ],
+            "properties": {
+              "page": {
+                "type": "integer"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DeveloperOtpAudit"
+                }
+              }
+            }
           }
         }
       }

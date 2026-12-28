@@ -1,9 +1,14 @@
-import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
-import { OtpChallengePurpose } from '@prisma/client-organization';
+import type {
+  Prisma,
+  PrismaClient as OrganizationPrismaClient,
+} from '@prisma/client-organization';
+import { OtpChallengePurpose, OtpDeliveryChannel } from '@prisma/client-organization';
 
+import { isDeveloperPhoneEnabled } from '../../developerOtp/developerOtpAccess';
 import { AuthError } from '../errors';
 import { generateOtpSixDigits } from '../otp/generate';
 import { hashOtpCode } from '../otp/hash';
+import { DEFAULT_OTP_LOCALE, type OtpLocale } from '../otp/otpLocale';
 import {
   getOtpHourlyWindowMs,
   getOtpMaxAttempts,
@@ -13,13 +18,13 @@ import {
   getOtpTtlMs,
   getOtpTtlSeconds,
   getOtpResendCooldownSeconds,
-  isOtpDevResponseEnabled,
 } from '../otp/config';
-import { normalizePhoneToE164 } from '../phone/normalizePhone';
+import { normalizeCustomerPhone, normalizeDeveloperPhone } from '../phone/customerPhone';
+import { lockPhone } from '../phone/lockPhone';
 import { resolveDefaultPhoneRegion } from '../phone/phoneRegion';
-import type { SmsProvider } from '../sms/SmsProvider';
+import type { SendOtpResult, SmsProvider } from '../sms/SmsProvider';
 import { SmsProviderUnavailableError } from '../sms/SmsProvider';
-import { getSmsProviderForOtpRequest } from '../sms/smsProviderFactory';
+import { getSmsProviderForOtpRequest, isSmsDeliveryConfigured } from '../sms/smsProviderFactory';
 
 export interface RequestCustomerOtpInput {
   organizationPrisma: OrganizationPrismaClient;
@@ -27,6 +32,8 @@ export interface RequestCustomerOtpInput {
   phoneRaw: unknown;
   ipAddress: string | null;
   userAgent: string | null;
+  /** SMS language; defaults to Arabic. */
+  locale?: OtpLocale;
   smsProvider?: SmsProvider;
   now?: Date;
 }
@@ -35,24 +42,17 @@ export interface RequestCustomerOtpResult {
   challengeId: string;
   expiresIn: number;
   retryAfter: number;
-  devOtp?: string;
 }
 
 const CUSTOMER_OTP_PURPOSE = OtpChallengePurpose.LOGIN;
 
-/** When devOtp is off, OTP must be deliverable via SMS (production or dev). */
 function assertOtpDeliveryConfigured(): void {
-  if (isOtpDevResponseEnabled()) {
+  if (isSmsDeliveryConfigured()) {
     return;
   }
-  const provider = process.env.SMS_PROVIDER?.trim().toLowerCase();
-  if (!provider || provider === 'none') {
-    throw new AuthError(
-      'AUTH_SMS_UNAVAILABLE',
-      503,
-      'OTP delivery is temporarily unavailable',
-    );
-  }
+  console.error(
+    JSON.stringify({ action: 'otp_sms_failed', reason: 'NOT_CONFIGURED' }),
+  );
   throw new AuthError(
     'AUTH_SMS_UNAVAILABLE',
     503,
@@ -60,8 +60,41 @@ function assertOtpDeliveryConfigured(): void {
   );
 }
 
+/**
+ * Listed developer numbers never receive an SMS: they either use their entry or are refused.
+ * Returns the entry id, or null for a normal customer number.
+ */
+async function resolveDeveloperEntryId(
+  tx: Prisma.TransactionClient,
+  phoneE164: string,
+  canReceiveSms: boolean,
+): Promise<string | null> {
+  const invalidPhone = () => new AuthError('AUTH_INVALID_PHONE', 400, 'Invalid phone number');
+  const entry = await tx.developerOtpEntry.findUnique({
+    where: { phoneE164 },
+    select: { id: true },
+  });
+  if (!entry) {
+    if (!canReceiveSms) {
+      throw invalidPhone();
+    }
+    return null;
+  }
+
+  const realAccount = await tx.organizationUser.findFirst({
+    where: { phoneE164, isDeveloperAccount: false },
+    select: { id: true },
+  });
+  if (realAccount || !(await isDeveloperPhoneEnabled(tx, phoneE164))) {
+    throw canReceiveSms
+      ? new AuthError('AUTH_ACCOUNT_NOT_AVAILABLE', 403, 'This account is not available')
+      : invalidPhone();
+  }
+  return entry.id;
+}
+
 async function enforceRateLimits(
-  prisma: OrganizationPrismaClient,
+  prisma: Prisma.TransactionClient,
   phoneE164: string,
   ipAddress: string | null,
   now: Date,
@@ -126,7 +159,7 @@ async function enforceRateLimits(
 }
 
 async function supersedeActiveChallenges(
-  prisma: OrganizationPrismaClient,
+  prisma: Prisma.TransactionClient,
   phoneE164: string,
   now: Date,
 ): Promise<void> {
@@ -141,6 +174,27 @@ async function supersedeActiveChallenges(
   });
 }
 
+/** The SMS is already sent, so a failure here must not invalidate the customer's code. */
+async function saveProviderMessageId(
+  prisma: OrganizationPrismaClient,
+  challengeId: string,
+  providerMessageId: string,
+): Promise<void> {
+  console.log(
+    JSON.stringify({ action: 'otp_sms_accepted', challengeId, providerMessageId }),
+  );
+  try {
+    await prisma.otpChallenge.update({
+      where: { id: challengeId },
+      data: { providerMessageId },
+    });
+  } catch {
+    console.error(
+      JSON.stringify({ action: 'otp_sms_message_id_not_saved', challengeId }),
+    );
+  }
+}
+
 export async function requestCustomerOtp(
   input: RequestCustomerOtpInput,
 ): Promise<RequestCustomerOtpResult> {
@@ -152,7 +206,8 @@ export async function requestCustomerOtp(
   }
 
   const defaultRegion = resolveDefaultPhoneRegion(input.organizationSlug);
-  const phoneE164 = normalizePhoneToE164(input.phoneRaw, defaultRegion);
+  const customerPhone = normalizeCustomerPhone(input.phoneRaw, defaultRegion);
+  const phoneE164 = customerPhone ?? normalizeDeveloperPhone(input.phoneRaw, defaultRegion);
   if (!phoneE164) {
     throw new AuthError(
       'AUTH_INVALID_PHONE',
@@ -161,47 +216,69 @@ export async function requestCustomerOtp(
     );
   }
 
-  assertOtpDeliveryConfigured();
-
-  await enforceRateLimits(prisma, phoneE164, input.ipAddress, now);
-  await supersedeActiveChallenges(prisma, phoneE164, now);
-
   const otpPlaintext = generateOtpSixDigits();
   const codeHash = hashOtpCode(otpPlaintext);
   const expiresAt = new Date(now.getTime() + getOtpTtlMs());
 
-  const smsProvider = input.smsProvider ?? getSmsProviderForOtpRequest();
-
-  const challenge = await prisma.otpChallenge.create({
-    data: {
-      phoneE164,
-      purpose: CUSTOMER_OTP_PURPOSE,
-      codeHash,
-      expiresAt,
-      maxAttempts: getOtpMaxAttempts(),
-      ipAddress: input.ipAddress ?? undefined,
-      userAgent: input.userAgent ?? undefined,
-    },
-    select: { id: true },
+  // Commit the challenge before sending, so the lock is never held during the SMS call.
+  const challenge = await prisma.$transaction(async (tx) => {
+    await lockPhone(tx, phoneE164);
+    const developerEntryId = await resolveDeveloperEntryId(tx, phoneE164, customerPhone !== null);
+    if (!developerEntryId) {
+      assertOtpDeliveryConfigured();
+    }
+    await enforceRateLimits(tx, phoneE164, input.ipAddress, now);
+    await supersedeActiveChallenges(tx, phoneE164, now);
+    return tx.otpChallenge.create({
+      data: {
+        phoneE164,
+        purpose: CUSTOMER_OTP_PURPOSE,
+        // A developer challenge is checked against its entry, so this code is never used or sent.
+        codeHash,
+        expiresAt,
+        ...(developerEntryId && {
+          deliveryChannel: OtpDeliveryChannel.DEVELOPER,
+          developerEntryId,
+        }),
+        maxAttempts: getOtpMaxAttempts(),
+        ipAddress: input.ipAddress ?? undefined,
+        userAgent: input.userAgent ?? undefined,
+      },
+      select: { id: true, developerEntryId: true },
+    });
   });
 
+  const result: RequestCustomerOtpResult = {
+    challengeId: challenge.id,
+    expiresIn: getOtpTtlSeconds(),
+    retryAfter: getOtpResendCooldownSeconds(),
+  };
+  if (challenge.developerEntryId) {
+    return result;
+  }
+
+  const smsProvider = input.smsProvider ?? getSmsProviderForOtpRequest();
+  let sendResult: SendOtpResult;
   try {
-    const sendResult = await smsProvider.sendOtp({
+    sendResult = await smsProvider.sendOtp({
       phoneE164,
+      otpCode: otpPlaintext,
       organizationSlug: input.organizationSlug,
+      locale: input.locale ?? DEFAULT_OTP_LOCALE,
     });
-    if (sendResult.providerMessageId) {
-      await prisma.otpChallenge.update({
-        where: { id: challenge.id },
-        data: { providerMessageId: sendResult.providerMessageId },
-      });
-    }
   } catch (error) {
     await prisma.otpChallenge.update({
       where: { id: challenge.id },
       data: { consumedAt: now },
     });
     if (error instanceof SmsProviderUnavailableError) {
+      console.error(
+        JSON.stringify({
+          action: 'otp_sms_failed',
+          challengeId: challenge.id,
+          ...error.details,
+        }),
+      );
       throw new AuthError(
         'AUTH_SMS_UNAVAILABLE',
         503,
@@ -211,14 +288,8 @@ export async function requestCustomerOtp(
     throw error;
   }
 
-  const result: RequestCustomerOtpResult = {
-    challengeId: challenge.id,
-    expiresIn: getOtpTtlSeconds(),
-    retryAfter: getOtpResendCooldownSeconds(),
-  };
-
-  if (isOtpDevResponseEnabled()) {
-    result.devOtp = otpPlaintext;
+  if (sendResult.providerMessageId) {
+    await saveProviderMessageId(prisma, challenge.id, sendResult.providerMessageId);
   }
 
   return result;

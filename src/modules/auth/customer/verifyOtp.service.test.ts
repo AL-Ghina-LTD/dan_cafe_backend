@@ -26,6 +26,8 @@ type ChallengeRow = {
   consumed_at: Date | null;
   attempt_count: number;
   max_attempts: number;
+  delivery_channel: string;
+  developer_entry_id: string | null;
 };
 
 type MockUser = {
@@ -39,6 +41,7 @@ type MockUser = {
   passwordLockedUntil: Date | null;
   deletedAt: Date | null;
   createdAt: Date;
+  isDeveloperAccount: boolean;
 };
 
 type MockStore = {
@@ -67,6 +70,8 @@ function createVerifyMockPrisma(initial?: Partial<ChallengeRow>): {
       consumed_at: null,
       attempt_count: 0,
       max_attempts: 5,
+      delivery_channel: 'SMS',
+      developer_entry_id: null,
       ...initial,
     },
     users: [],
@@ -133,6 +138,7 @@ function createVerifyMockPrisma(initial?: Partial<ChallengeRow>): {
           passwordLockedUntil: null,
           deletedAt: null,
           createdAt: new Date('2026-10-05T00:00:00.000Z'),
+          isDeveloperAccount: args.data.isDeveloperAccount as boolean,
         };
         store.users.push(user);
         return { ...user };
@@ -213,7 +219,14 @@ function createVerifyMockPrisma(initial?: Partial<ChallengeRow>): {
   const prisma = {
     $transaction: async (fn: (client: typeof tx) => Promise<unknown>) => {
       store.transactionCalls += 1;
-      return fn(tx);
+      const { transactionCalls, ...snapshot } = structuredClone(store);
+      try {
+        return await fn(tx);
+      } catch (error) {
+        // Roll back like PostgreSQL, so writes made before a throw are lost.
+        Object.assign(store, snapshot);
+        throw error;
+      }
     },
   } as unknown as OrganizationPrismaClient;
 
@@ -276,6 +289,7 @@ describe('verifyCustomerOtp', () => {
       passwordLockedUntil: null,
       deletedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      isDeveloperAccount: false,
     });
     store.userRoles.push({ userId: 'existing-user-uuid', roleKey: 'CUSTOMER' });
 
@@ -303,6 +317,7 @@ describe('verifyCustomerOtp', () => {
       passwordLockedUntil: null,
       deletedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      isDeveloperAccount: false,
     });
     store.userRoles.push({ userId: 'pending-user-uuid', roleKey: 'CUSTOMER' });
 
@@ -337,6 +352,54 @@ describe('verifyCustomerOtp', () => {
     assert.equal(store.challenge.attempt_count, 1);
     assert.equal(store.challenge.consumed_at, null);
     assert.equal(store.users.length, 0);
+  });
+
+  it('locks the challenge after five wrong codes, even for the correct code', async () => {
+    const { prisma, store } = createVerifyMockPrisma();
+    const attempt = (otpRaw: string) =>
+      verifyCustomerOtp({ ...baseInput, otpRaw, organizationPrisma: prisma });
+    const hasCode = (code: string) => (error: unknown) =>
+      error instanceof AuthError && error.code === code;
+
+    for (let i = 0; i < 5; i += 1) {
+      await assert.rejects(() => attempt('000000'), hasCode('AUTH_OTP_INVALID'));
+    }
+    assert.equal(store.challenge.attempt_count, 5);
+    await assert.rejects(() => attempt('123456'), hasCode('AUTH_OTP_MAX_ATTEMPTS'));
+    assert.equal(store.refreshCreates.length, 0);
+  });
+
+  it('refuses a developer challenge whose entry was deleted', async () => {
+    process.env.DEVELOPER_OTP_ENABLED = 'true';
+    const { prisma, store } = createVerifyMockPrisma({ delivery_channel: 'DEVELOPER' });
+    await assert.rejects(
+      () => verifyCustomerOtp({ ...baseInput, organizationPrisma: prisma }),
+      (error: unknown) => error instanceof AuthError && error.code === 'AUTH_ACCOUNT_NOT_AVAILABLE',
+    );
+    assert.equal(store.users.length + store.refreshCreates.length, 0);
+  });
+
+  it('never lets an SMS code open a developer account', async () => {
+    const { prisma, store } = createVerifyMockPrisma();
+    store.users.push({
+      id: 'developer-user',
+      phoneE164: '+966501234567',
+      email: null,
+      fullName: null,
+      status: OrganizationUserStatus.ACTIVE,
+      phoneVerifiedAt: null,
+      lastLoginAt: null,
+      passwordLockedUntil: null,
+      deletedAt: null,
+      createdAt: new Date(),
+      isDeveloperAccount: true,
+    });
+    store.userRoles.push({ userId: 'developer-user', roleKey: 'CUSTOMER' });
+    await assert.rejects(
+      () => verifyCustomerOtp({ ...baseInput, organizationPrisma: prisma }),
+      (error: unknown) => error instanceof AuthError && error.code === 'AUTH_ACCOUNT_NOT_AVAILABLE',
+    );
+    assert.equal(store.refreshCreates.length, 0);
   });
 
   it('rejects when max attempts already reached', async () => {
@@ -429,6 +492,7 @@ describe('verifyCustomerOtp', () => {
       passwordLockedUntil: null,
       deletedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      isDeveloperAccount: false,
     });
     store.userRoles.push({ userId: 'disabled-user', roleKey: 'CUSTOMER' });
 
@@ -459,6 +523,7 @@ describe('verifyCustomerOtp', () => {
       passwordLockedUntil: null,
       deletedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      isDeveloperAccount: false,
     });
     store.userRoles.push({ userId: 'locked-user', roleKey: 'CUSTOMER' });
 
@@ -489,6 +554,7 @@ describe('verifyCustomerOtp', () => {
       passwordLockedUntil: null,
       deletedAt: new Date('2026-09-01T00:00:00.000Z'),
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      isDeveloperAccount: false,
     });
 
     await assert.rejects(
@@ -518,6 +584,7 @@ describe('verifyCustomerOtp', () => {
       passwordLockedUntil: null,
       deletedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      isDeveloperAccount: false,
     });
     store.userRoles.push({ userId: 'staff-user', roleKey: 'EMPLOYEE' });
 
@@ -578,6 +645,7 @@ describe('verifyCustomerOtp', () => {
       passwordLockedUntil: null,
       deletedAt: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      isDeveloperAccount: false,
     };
     store.userRoles.push({ userId: 'race-user', roleKey: 'CUSTOMER' });
 

@@ -3,16 +3,24 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaClient as OrganizationPrismaClient } from '@prisma/client-organization';
 import {
   OtpChallengePurpose,
+  OtpDeliveryChannel,
   OrganizationUserStatus,
   RefreshTokenAuthMethod,
   type OrganizationUser,
 } from '@prisma/client-organization';
 import { Prisma } from '@prisma/client-organization';
 
+import {
+  lockDeveloperEntryForLogin,
+  recordDeveloperLoginFailure,
+  recordDeveloperLoginSuccess,
+} from '../../developerOtp/developerOtpAccess';
+import { verifyDeveloperOtp } from '../../developerOtp/developerOtpCode';
+import { disconnectDeveloperSockets } from '../../developerOtp/disconnectDeveloperSockets';
 import { AuthError } from '../errors';
 import { signOrgAccessToken } from '../jwt/signOrgAccessToken';
 import { verifyOtpCode } from '../otp/hash';
-import { normalizePhoneToE164 } from '../phone/normalizePhone';
+import { normalizeCustomerPhone, normalizeDeveloperPhone } from '../phone/customerPhone';
 import { resolveDefaultPhoneRegion } from '../phone/phoneRegion';
 import { generateRefreshTokenPair } from '../refresh/generateRefreshToken';
 import { getRefreshTokenTtlMs } from '../refresh/refreshToken.config';
@@ -43,6 +51,8 @@ type LockedOtpChallengeRow = {
   consumed_at: Date | null;
   attempt_count: number;
   max_attempts: number;
+  delivery_channel: string;
+  developer_entry_id: string | null;
 };
 
 export interface VerifyCustomerOtpInput {
@@ -100,7 +110,9 @@ function optionalPhoneMatch(
     throw new AuthError('VALIDATION_ERROR', 400, 'phone must be a string');
   }
   const defaultRegion = resolveDefaultPhoneRegion(organizationSlug);
-  const normalized = normalizePhoneToE164(phoneRaw, defaultRegion);
+  const normalized =
+    normalizeCustomerPhone(phoneRaw, defaultRegion) ??
+    normalizeDeveloperPhone(phoneRaw, defaultRegion);
   if (!normalized || normalized !== challengePhoneE164) {
     throw new AuthError(
       'AUTH_PHONE_MISMATCH',
@@ -123,7 +135,9 @@ async function lockOtpChallenge(
       expires_at,
       consumed_at,
       attempt_count,
-      max_attempts
+      max_attempts,
+      delivery_channel,
+      developer_entry_id
     FROM otp_challenges
     WHERE id = ${challengeId}::uuid
     FOR UPDATE
@@ -212,6 +226,7 @@ async function resolveUserAfterVerifiedOtp(
   tx: Prisma.TransactionClient,
   phoneE164: string,
   now: Date,
+  isDeveloperLogin: boolean,
 ): Promise<{ user: OrganizationUser; flow: 'registration' | 'login'; roles: string[] }> {
   const existingIncludingDeleted = await tx.organizationUser.findFirst({
     where: { phoneE164 },
@@ -234,6 +249,7 @@ async function resolveUserAfterVerifiedOtp(
           phoneE164,
           status: OrganizationUserStatus.ACTIVE,
           phoneVerifiedAt: now,
+          isDeveloperAccount: isDeveloperLogin,
         },
       });
       await tx.userRole.create({
@@ -256,20 +272,25 @@ async function resolveUserAfterVerifiedOtp(
             'An account with this phone number already exists',
           );
         }
-        return finalizeExistingCustomerLogin(tx, raced, now);
+        return finalizeExistingCustomerLogin(tx, raced, now, isDeveloperLogin);
       }
       throw error;
     }
   }
 
-  return finalizeExistingCustomerLogin(tx, existingIncludingDeleted, now);
+  return finalizeExistingCustomerLogin(tx, existingIncludingDeleted, now, isDeveloperLogin);
 }
 
 async function finalizeExistingCustomerLogin(
   tx: Prisma.TransactionClient,
   user: OrganizationUser,
   now: Date,
+  isDeveloperLogin: boolean,
 ): Promise<{ user: OrganizationUser; flow: 'login'; roles: string[] }> {
+  // A fixed code must never open a real account, and an SMS must never open a developer account.
+  if (user.isDeveloperAccount !== isDeveloperLogin) {
+    throw new AuthError('AUTH_ACCOUNT_NOT_AVAILABLE', 403, 'This account is not available');
+  }
   if (user.status === OrganizationUserStatus.DISABLED) {
     throw new AuthError('AUTH_ACCOUNT_DISABLED', 403, 'This account has been disabled');
   }
@@ -279,6 +300,9 @@ async function finalizeExistingCustomerLogin(
 
   let roleKeys = await loadRoleKeysForUser(tx, user.id);
   roleKeys = await ensureCustomerRoleOnUser(tx, user.id, roleKeys);
+  if (isDeveloperLogin && roleKeys.length !== 1) {
+    throw new AuthError('AUTH_ACCOUNT_NOT_AVAILABLE', 403, 'This account is not available');
+  }
 
   const nextStatus =
     user.status === OrganizationUserStatus.PENDING_VERIFICATION
@@ -323,17 +347,28 @@ export async function verifyCustomerOtp(
 
     assertChallengeVerifiable(challenge, now);
 
-    const otpValid = verifyOtpCode(otp, challenge.code_hash);
+    const isDeveloperLogin = challenge.delivery_channel === OtpDeliveryChannel.DEVELOPER;
+    const entry = isDeveloperLogin
+      ? await lockDeveloperEntryForLogin(tx, challenge.developer_entry_id, challenge.phone_e164)
+      : null;
+    const otpValid = entry
+      ? verifyDeveloperOtp(entry.id, otp, entry.otpHash)
+      : verifyOtpCode(otp, challenge.code_hash);
     if (!otpValid) {
+      const failure = entry
+        ? await recordDeveloperLoginFailure(tx, entry, now, input.ipAddress)
+        : null;
       const nextAttempts = challenge.attempt_count + 1;
       await tx.otpChallenge.update({
         where: { id: challenge.id },
         data: {
           attemptCount: nextAttempts,
           lastAttemptAt: now,
+          ...(failure?.locked && { consumedAt: now }),
         },
       });
-      throw new AuthError('AUTH_OTP_INVALID', 401, 'Invalid verification code');
+      // Return instead of throwing: a throw would roll back the attempt count.
+      return { valid: false as const, revokedUserIds: failure?.revokedUserIds ?? [] };
     }
 
     await tx.otpChallenge.update({
@@ -345,7 +380,11 @@ export async function verifyCustomerOtp(
       tx,
       challenge.phone_e164,
       now,
+      isDeveloperLogin,
     );
+    if (entry) {
+      await recordDeveloperLoginSuccess(tx, entry, now, input.ipAddress);
+    }
 
     await tx.refreshToken.create({
       data: {
@@ -359,8 +398,13 @@ export async function verifyCustomerOtp(
       },
     });
 
-    return { user, flow, roles };
+    return { valid: true as const, user, flow, roles };
   });
+
+  if (!txResult.valid) {
+    disconnectDeveloperSockets(input.organizationId, txResult.revokedUserIds);
+    throw new AuthError('AUTH_OTP_INVALID', 401, 'Invalid verification code');
+  }
 
   const { accessToken, accessTokenExpiresIn } = signOrgAccessToken({
     userId: txResult.user.id,
